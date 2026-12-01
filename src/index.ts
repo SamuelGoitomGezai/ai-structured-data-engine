@@ -1,11 +1,10 @@
-import { parseStructuredDataJson } from "./parseStructuredData.js";
+import { runEngine } from "./engine.js";
+import { demoText, MockExtractor } from "./mockExtractor.js";
 
-// Offline demonstration: this represents model output without calling an AI API.
-const modelLikeOutput = JSON.stringify({
-  industry: "Fashion",
-  country: "Sweden",
-  budget: 50_000,
-  currency: "SEK"
-});
+const text = process.argv.length > 2 ? process.argv.slice(2).join(" ") : demoText;
+const result = await runEngine(text, new MockExtractor());
 
-console.log(JSON.stringify(parseStructuredDataJson(modelLikeOutput), null, 2));
+console.log(JSON.stringify(result, null, 2));
+if (!result.ok) {
+  process.exitCode = 1;
+}
