@@ -1,0 +1,117 @@
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { demoText } from "../src/mockExtractor.js";
+
+function cli(args: string[], input?: string, script = "src/index.ts") {
+  const result = spawnSync(process.execPath, ["--import", "tsx", script, ...args], {
+    encoding: "utf8", timeout: 10000, ...(input !== undefined ? { input } : {})
+  });
+  if (result.error) throw result.error;
+  return result;
+}
+
+describe("CLI integration", () => {
+  let directory: string;
+  beforeEach(async () => { directory = await mkdtemp(join(tmpdir(), "ai-engine-cli-")); });
+  afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  it("runs the demo by default", () => {
+    const result = cli([]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, data: { budget: 50000 } });
+  });
+  it("accepts piped text", () => {
+    const result = cli(["--stdin"], `${demoText}\n`);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).ok).toBe(true);
+  });
+  it("reads a text file and saves a JSON report", async () => {
+    const filename = join(directory, "report.json");
+    const result = cli(["--file", "examples/input.txt", "--output", filename]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(await readFile(filename, "utf8"))).toMatchObject({ ok: true, data: { currency: "NOK" } });
+  });
+  it("rejects overwrite without changing the existing file", async () => {
+    const filename = join(directory, "input.txt");
+    await writeFile(filename, demoText);
+    const result = cli(["--file", filename, "--output", filename]);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr).code).toBe("cli_error");
+    expect(await readFile(filename, "utf8")).toBe(demoText);
+  });
+  it("validates saved JSON without an extractor", () => {
+    const result = cli(["--json-file", "examples/response.json"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true });
+  });
+  it("returns status 1 for invalid JSON data", async () => {
+    const filename = join(directory, "bad.json");
+    await writeFile(filename, "{broken");
+    const result = cli(["--json-file", filename]);
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout).ok).toBe(false);
+  });
+  it.each([
+    { args: ["--file", "missing.txt"] }, { args: ["--stdin", "text"] },
+    { args: ["--unknown"] }, { args: ["--batch"] }
+  ])(
+    "returns status 2 for invalid command or file: $args", ({ args }) => {
+      const result = cli(args);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stderr).code).toBe("cli_error");
+    }
+  );
+  it("lists available examples and displays help", () => {
+    expect(JSON.parse(cli(["--list"]).stdout)).toHaveLength(3);
+    const result = cli(["--help"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("--batch");
+  });
+  it("exports the Zod contract as JSON Schema", () => {
+    const result = cli(["--schema"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      type: "object", additionalProperties: false,
+      required: ["industry", "country", "budget", "currency"],
+      properties: { budget: { type: "number", minimum: 0 } }
+    });
+  });
+  it("returns all batch results even when some requests fail", async () => {
+    const filename = join(directory, "batch.json");
+    await writeFile(filename, JSON.stringify([
+      { id: "unknown", text: "unknown" }, { id: "valid", text: demoText }, { id: "blank", text: "" }
+    ]));
+    const result = cli(["--batch", filename]);
+    expect(result.status).toBe(1);
+    const report = JSON.parse(result.stdout);
+    expect(report).toMatchObject({ total: 3, succeeded: 1, failed: 2 });
+    expect(report.results[1]).toMatchObject({ id: "valid", result: { ok: true } });
+  });
+  it("runs the checked-in batch", () => {
+    const result = cli(["--batch", "examples/batch.json"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ total: 3, succeeded: 3, failed: 0 });
+  });
+  it("loads custom evaluation cases and saved responses", () => {
+    const result = cli(["--cases", "examples/cases.json", "--responses", "examples/responses.json"], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ total: 5, passed: 5, failed: 0 });
+  });
+  it("returns status 1 for a failed evaluation and still saves the report", async () => {
+    const filename = join(directory, "report.json");
+    const result = cli(["--cases", "examples/cases.json", "--output", filename], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(1);
+    expect(JSON.parse(await readFile(filename, "utf8"))).toMatchObject({ failed: 3 });
+  });
+  it("rejects malformed or duplicate dataset entries before processing", async () => {
+    const filename = join(directory, "batch.json");
+    await writeFile(filename, JSON.stringify([{ id: "a", text: "one" }, { id: "a", text: "two" }]));
+    const result = cli(["--batch", filename]);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr)).toMatchObject({ code: "cli_error", errors: expect.any(Array) });
+  });
+});

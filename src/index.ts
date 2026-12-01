@@ -1,10 +1,3 @@
-import { runEngine } from "./engine.js";
-import { demoText, MockExtractor } from "./mockExtractor.js";
+import { execute, runMain } from "./cli.js";
 
-const text = process.argv.length > 2 ? process.argv.slice(2).join(" ") : demoText;
-const result = await runEngine(text, new MockExtractor());
-
-console.log(JSON.stringify(result, null, 2));
-if (!result.ok) {
-  process.exitCode = 1;
-}
+await execute(() => runMain(process.argv.slice(2)));

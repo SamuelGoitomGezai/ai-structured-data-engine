@@ -9,6 +9,7 @@
     "evaluate": "node --import tsx src/evaluate.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

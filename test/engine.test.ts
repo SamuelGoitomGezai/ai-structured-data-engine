@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { runEngine } from "../src/engine.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_INPUT_CHARS, MAX_OUTPUT_CHARS, runEngine } from "../src/engine.js";
 import type { Extractor } from "../src/extractor.js";
 import { demoOutput, demoText, MockExtractor } from "../src/mockExtractor.js";
 
 describe("runEngine", () => {
+  afterEach(() => vi.useRealTimers());
   it("passes text through the mock and returns validated business data", async () => {
     await expect(runEngine(demoText, new MockExtractor())).resolves.toEqual({
       ok: true,
@@ -19,7 +20,9 @@ describe("runEngine", () => {
   it("passes trimmed input to the selected provider exactly once", async () => {
     const extract = vi.fn<Extractor["extract"]>().mockResolvedValue(demoOutput);
     await runEngine(`  ${demoText}\n`, { extract });
-    expect(extract).toHaveBeenCalledExactlyOnceWith(demoText);
+    expect(extract).toHaveBeenCalledExactlyOnceWith(demoText, {
+      signal: expect.any(AbortSignal)
+    });
   });
 
   it.each(["", "  \n\t "])("rejects blank input before calling a provider: %j", async (text) => {
@@ -79,5 +82,62 @@ describe("runEngine", () => {
       ok: false,
       code: "invalid_output"
     });
+  });
+
+  it("rejects oversized raw input before trimming or calling the provider", async () => {
+    const extract = vi.fn<Extractor["extract"]>();
+    const result = await runEngine(" ".repeat(MAX_INPUT_CHARS + 1), { extract });
+    expect(result).toMatchObject({ ok: false, code: "input_too_large" });
+    expect(extract).not.toHaveBeenCalled();
+  });
+
+  it("accepts input at the limit", async () => {
+    const result = await runEngine("x".repeat(MAX_INPUT_CHARS), {
+      extract: async () => demoOutput
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects oversized output before JSON parsing", async () => {
+    const result = await runEngine(demoText, {
+      extract: async () => "x".repeat(MAX_OUTPUT_CHARS + 1)
+    });
+    expect(result).toMatchObject({ ok: false, code: "output_too_large" });
+  });
+
+  it("times out an uncooperative provider and aborts its signal", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const promise = runEngine(demoText, {
+      extract: (_text, options) => {
+        signal = options?.signal;
+        return new Promise(() => {});
+      }
+    }, { timeoutMs: 20 });
+    await vi.advanceTimersByTimeAsync(20);
+    await expect(promise).resolves.toMatchObject({ ok: false, code: "extraction_timeout" });
+    expect(signal?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps abort-triggered rejection classified as timeout", async () => {
+    vi.useFakeTimers();
+    const promise = runEngine(demoText, {
+      extract: (_text, options) => new Promise((_resolve, reject) => {
+        options?.signal.addEventListener("abort", () => reject(new Error("aborted")));
+      })
+    }, { timeoutMs: 20 });
+    await vi.advanceTimersByTimeAsync(20);
+    await expect(promise).resolves.toMatchObject({ ok: false, code: "extraction_timeout" });
+  });
+
+  it("clears the timeout when the provider completes", async () => {
+    vi.useFakeTimers();
+    await runEngine(demoText, new MockExtractor());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([0, -1, 0.5, 60001, NaN])("rejects an invalid timeout setting: %s", async (timeoutMs) => {
+    await expect(runEngine(demoText, new MockExtractor(), { timeoutMs })).rejects.toThrow(RangeError);
   });
 });

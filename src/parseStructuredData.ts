@@ -28,12 +28,14 @@ export function parseStructuredData(input: unknown): ValidationResult {
 
 /** Parse JSON text, then validate the resulting value. */
 export function parseStructuredDataJson(json: string): ValidationResult {
+  let input: unknown;
   try {
-    return parseStructuredData(JSON.parse(json) as unknown);
+    input = JSON.parse(json) as unknown;
   } catch {
     return {
       ok: false,
       errors: [{ path: "$", message: "Input is not valid JSON" }]
     };
   }
+  return parseStructuredData(input);
 }

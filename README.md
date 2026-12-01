@@ -11,20 +11,23 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Ett `Extractor`-interface för att kunna byta leverantör utan att ändra valideringen.
 - En lokal mock och en motor som hanterar tom text, leverantörsfel och felaktig output.
 - En körbar offline-demo: text → mock → JSON-parsning → Zod → typad data.
+- Textfiler, standard input, validering av sparad JSON och batchkörning.
+- Egna inspelade svar och utvärderingsfall via validerade JSON-filer.
+- JSON-rapporter och export av kontraktet som JSON Schema.
+- Tidsgräns, storleksgränser och tester av kommandoradsverktyget.
 
 Det finns ingen AI-leverantör och ingen betald API-användning i detta steg. Det är medvetet: vi lär oss först kontraktet och testningen. Senare kan vi lägga till en adapter bakom samma validering, till exempel en mockad adapter först och en riktig leverantör först efter uttryckligt godkännande.
 
 ## Kom igång
 
 ```bash
-npm install
-npm test
-npm run typecheck
+npm ci
+npm run check
 npm start
 npm run evaluate
 ```
 
-Förväntat resultat från testerna: **19 tester passerar**.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **68 tester passerar**.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -45,6 +48,65 @@ npm start -- "En annan affärsidé"
 ```
 
 Motorn tar emot en valfri `Extractor`. Tester kan därför simulera både bra svar, trasig JSON, felaktiga fält och leverantörsfel. Ett svar släpps bara igenom när Zod har godkänt det. Valideringen kontrollerar struktur och regler, inte om uppgifterna är sanna eller om valutakoden finns i ett valutaregister.
+
+## Filer och flera förfrågningar
+
+```bash
+npm start -- --help
+npm start -- --list
+npm start -- --file examples/input.txt
+npm start -- --stdin < examples/input.txt
+npm start -- --json-file examples/response.json
+npm start -- --batch examples/batch.json
+```
+
+Välj ett inmatningssätt per kommando. Vanlig text som argument fungerar fortfarande. Om texten börjar med `-`, använd `npm start -- -- "-din text"` så att den inte tolkas som en flagga. `--json-file` kontrollerar ett befintligt JSON-svar utan att anropa någon extraktor.
+
+En batchfil är en lista med objekt som har `id` och `text`, se `examples/batch.json`. Varje rad får ett eget resultat. Batchen fortsätter när en enskild text misslyckas och rapporterar `total`, `succeeded` och `failed`.
+
+Ett fel i själva kommandot eller filformatet skrivs som JSON till standard error med statuskod 2. Ett korrekt körbart kommando vars data underkänns ger statuskod 1. Godkända körningar ger 0. Saknade filer, dubbla ID:n, okända flaggor och motstridiga inmatningssätt är kommandofel.
+
+## Egna inspelade svar
+
+```bash
+npm start -- --responses examples/responses.json "Jag vill öppna en bokhandel i Danmark med 80000 DKK i budget."
+npm run evaluate -- --cases examples/cases.json --responses examples/responses.json
+```
+
+En svarsfil innehåller objekt med `text` och `output`. `output` är en sträng som återspelas exakt, inklusive avsiktligt felaktig JSON när du vill testa valideringen. Tomma eller dubbla texter avvisas. Den egna svarsfilen ersätter de inbyggda exemplen. Den anropar ingen modell och gör ingen faktisk textextraktion.
+
+`examples/cases.json` visar lyckad extraktion samt felaktig JSON, fel budgettyp, okänd och tom text. Med `examples/responses.json` ska alla fem fall godkännas. Utan den svarsfilen ska tre fall underkännas, eftersom mocken saknar svaren. Det visar att utvärderingen kan upptäcka avvikelser.
+
+## Rapporter och JSON Schema
+
+```bash
+mkdir -p reports
+npm run evaluate -- --cases examples/cases.json --responses examples/responses.json --output reports/evaluation.json
+npm start -- --batch examples/batch.json --output reports/batch.json
+npm start -- --schema --output reports/structured-data.schema.json
+```
+
+Rapporten skrivs även till standard output. `--output` kräver en ny fil i en befintlig katalog: befintliga filer skrivs aldrig över. Välj ett nytt namn för nästa körning. Det gäller även om resultatet underkänns; en felrapport kan sparas för felsökning. Katalogerna `reports/`, `outputs/` och `work/` är ignorerade av Git.
+
+JSON Schema skapas direkt från Zod-kontraktet och kan senare användas vid integration med en leverantör som stöder strukturerad output. Exporten aktiverar inget API. Efter ett leverantörssvar ska Zod-valideringen fortfarande köras.
+
+## Gränser och felkoder
+
+| Kod | Betydelse |
+| --- | --- |
+| `empty_input` | Texten är tom efter trimning. |
+| `input_too_large` | Rå indata överskrider 10 000 JavaScript-teckenenheter. |
+| `extraction_failed` | Leverantören misslyckades eller inspelat svar saknas. |
+| `extraction_timeout` | Leverantören svarade inte inom tidsgränsen. |
+| `output_too_large` | Leverantörssvaret överskrider 100 000 teckenenheter. |
+| `invalid_output` | Svaret är inte giltig JSON eller följer inte Zod-kontraktet. |
+| `cli_error` | Fel argument, fil eller rapportdestination. |
+
+Filer och standard input är begränsade till 2 000 000 byte. Batchar, svarslistor och utvärderingsdataset får innehålla 1–1 000 poster, med unika ID:n eller svarstexter. Använd vanliga filer som indata.
+
+`runEngine(text, extractor, { timeoutMs: 5000 })` har fem sekunders standardgräns. Giltiga tidsgränser är heltal mellan 1 och 60 000 millisekunder. Motorn skickar en `AbortSignal` till extraktorn och returnerar timeout även om extraktorn ignorerar signalen. En framtida nätverksadapter måste använda signalen för att avbryta sitt underliggande anrop. Batchar körs sekventiellt; tidsgränsen gäller per post.
+
+Projektet har ännu ingen HTTP-server, användarhantering, databas eller verklig AI-leverantör. Nästa integration bör läggas bakom `Extractor` och testas med ett separat utvärderingsdataset innan betalda anrop godkänns.
 
 ## Lokal utvärdering
 

@@ -1,0 +1,11 @@
+[
+  {
+    "id": "bookstore",
+    "text": "Jag vill öppna en bokhandel i Danmark med 80000 DKK i budget.",
+    "expected": { "ok": true, "data": { "industry": "Bookstore", "country": "Denmark", "budget": 80000, "currency": "DKK" } }
+  },
+  { "id": "broken-json", "text": "Simulera trasig JSON.", "expected": { "ok": false, "code": "invalid_output" } },
+  { "id": "wrong-budget-type", "text": "Simulera fel budgettyp.", "expected": { "ok": false, "code": "invalid_output" } },
+  { "id": "unknown", "text": "Ingen inspelning finns.", "expected": { "ok": false, "code": "extraction_failed" } },
+  { "id": "blank", "text": "   ", "expected": { "ok": false, "code": "empty_input" } }
+]
