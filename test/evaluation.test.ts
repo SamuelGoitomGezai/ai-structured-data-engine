@@ -6,7 +6,7 @@ import { demoOutput, MockExtractor } from "../src/mockExtractor.js";
 describe("evaluate", () => {
   it("checks all three business examples and both expected failure cases", async () => {
     const report = await evaluate(evaluationCases, new MockExtractor());
-    expect(report).toMatchObject({ total: 5, passed: 5, failed: 0 });
+    expect(report).toMatchObject({ comparison: "raw", total: 5, passed: 5, failed: 0, rawPassed: 5, rawFailed: 0 });
     expect(report.results).toHaveLength(5);
     expect(report.results.every((result) => result.passed)).toBe(true);
   });
@@ -35,5 +35,35 @@ describe("evaluate", () => {
     await expect(evaluate([], new MockExtractor())).rejects.toThrow(
       "Evaluation requires at least one case"
     );
+  });
+
+  const expected = { ok: true as const, data: { industry: "Fashion", country: "Sweden", budget: 50000, currency: "SEK" } };
+
+  it("reports raw and normalized accuracy separately for the same provider output", async () => {
+    const report = await evaluate([{ id: "alias", text: "a business", expected }], {
+      extract: async () => JSON.stringify({ ...expected.data, industry: "Clothing" })
+    }, { normalizeIndustry: true });
+    expect(report).toMatchObject({ comparison: "normalized-industry", passed: 1, failed: 0, rawPassed: 0, rawFailed: 1 });
+    expect(report.results[0]).toMatchObject({
+      passed: true, rawPassed: false,
+      actual: { rawData: { industry: "Clothing" }, data: { industry: "Fashion" } }
+    });
+  });
+
+  it("still fails normalized answers with the wrong country, budget or currency", async () => {
+    const report = await evaluate([{ id: "wrong", text: "a business", expected }], {
+      extract: async () => JSON.stringify({ industry: "clothing", country: "Norway", budget: 1, currency: "NOK" })
+    }, { normalizeIndustry: true });
+    expect(report).toMatchObject({ passed: 0, failed: 1, rawPassed: 0 });
+  });
+
+  it("does not turn a broad restaurant answer into the expected Cafe label", async () => {
+    const report = await evaluate([
+      { id: "broad", text: "a cafe", expected: { ok: true, data: { ...expected.data, industry: "Cafe" } } }
+    ], { extract: async () => JSON.stringify({ ...expected.data, industry: "restaurant" }) }, { normalizeIndustry: true });
+    expect(report).toMatchObject({ passed: 0, failed: 1, rawPassed: 0 });
+    expect(report.results[0]?.actual).toMatchObject({
+      data: { industry: "restaurant" }, normalization: { status: "unmapped", reviewRequired: true }
+    });
   });
 });

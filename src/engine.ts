@@ -4,6 +4,7 @@ import {
   type ValidationIssue
 } from "./parseStructuredData.js";
 import type { StructuredData } from "./schema.js";
+import { normalizeIndustry, type IndustryNormalization } from "./industryNormalization.js";
 
 export const engineErrorCodes = [
   "empty_input", "input_too_large", "extraction_failed", "extraction_timeout",
@@ -12,10 +13,10 @@ export const engineErrorCodes = [
 
 export const MAX_INPUT_CHARS = 10_000;
 export const MAX_OUTPUT_CHARS = 100_000;
-export type EngineOptions = { timeoutMs?: number };
+export type EngineOptions = { timeoutMs?: number; normalizeIndustry?: boolean };
 
 export type EngineResult =
-  | { ok: true; data: StructuredData }
+  | { ok: true; data: StructuredData; rawData?: StructuredData; rawOutput?: string; normalization?: IndustryNormalization }
   | {
       ok: false;
       code: typeof engineErrorCodes[number];
@@ -91,5 +92,6 @@ export async function runEngine(
     return { ok: false, code: "invalid_output", errors: result.errors };
   }
 
-  return result;
+  return options.normalizeIndustry
+    ? { ok: true, ...normalizeIndustry(result.data), rawOutput: output } : result;
 }

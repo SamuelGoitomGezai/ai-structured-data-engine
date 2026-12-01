@@ -105,6 +105,34 @@ describe("CLI integration", () => {
       properties: { budget: { type: "number", minimum: 0 } }
     });
   });
+  it("lists the explicit project taxonomy", () => {
+    const result = cli(["--taxonomy"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ version: "learning-v1", categories: expect.any(Array) });
+  });
+  it("normalizes a saved JSON response only when requested", async () => {
+    const filename = join(directory, "raw.json");
+    const rawOutput = '{"industry":"clothing","country":"Sweden","budget":50000,"currency":"SEK"}';
+    await writeFile(filename, rawOutput);
+    const result = cli(["--json-file", filename, "--normalize-industry"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      data: { industry: "Fashion" }, rawData: { industry: "clothing" }, rawOutput
+    });
+    expect(JSON.parse(cli(["--json-file", filename]).stdout).data.industry).toBe("clothing");
+  });
+  it("applies normalization to batch results with provenance", () => {
+    const result = cli(["--batch", "examples/batch.json", "--normalize-industry"]);
+    expect(result.status).toBe(0);
+    const report = JSON.parse(result.stdout);
+    expect(report.succeeded).toBe(3);
+    expect(report.results[0].result).toMatchObject({ rawData: { industry: "Fashion" }, normalization: { status: "canonical" } });
+  });
+  it("rejects normalization on a command that has no business data", () => {
+    const result = cli(["--taxonomy", "--normalize-industry"]);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr).code).toBe("cli_error");
+  });
   it("returns all batch results even when some requests fail", async () => {
     const filename = join(directory, "batch.json");
     await writeFile(filename, JSON.stringify([
@@ -125,6 +153,16 @@ describe("CLI integration", () => {
     const result = cli(["--cases", "examples/cases.json", "--responses", "examples/responses.json"], undefined, "src/evaluate.ts");
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ total: 5, passed: 5, failed: 0 });
+  });
+  it("keeps raw and normalized replay scores visible in the command report", () => {
+    const result = cli([
+      "--cases", "examples/local-model-holdout-cases.json",
+      "--responses", "examples/industry-normalization-responses.json", "--normalize-industry"
+    ], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      comparison: "normalized-industry", total: 5, passed: 5, rawPassed: 3, rawFailed: 2
+    });
   });
   it("returns status 1 for a failed evaluation and still saves the report", async () => {
     const filename = join(directory, "report.json");

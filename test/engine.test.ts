@@ -98,6 +98,27 @@ describe("runEngine", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("keeps normalization opt-in and preserves the exact provider response", async () => {
+    const output = ' {"industry":"clothing","country":"Sweden","budget":50000,"currency":"SEK"}\n';
+    const extractor = { extract: async () => output };
+    const raw = await runEngine(demoText, extractor);
+    expect(raw).toMatchObject({ ok: true, data: { industry: "clothing" } });
+    expect(raw).not.toHaveProperty("normalization");
+    const normalized = await runEngine(demoText, extractor, { normalizeIndustry: true });
+    expect(normalized).toMatchObject({
+      ok: true, data: { industry: "Fashion" }, rawData: { industry: "clothing" }, rawOutput: output,
+      normalization: { taxonomyVersion: "learning-v1", status: "normalized" }
+    });
+  });
+
+  it("never uses normalization to rescue invalid data", async () => {
+    const result = await runEngine(demoText, {
+      extract: async () => JSON.stringify({ industry: "clothing", country: "null", budget: 0, currency: "SEK" })
+    }, { normalizeIndustry: true });
+    expect(result).toMatchObject({ ok: false, code: "invalid_output" });
+    expect(result).not.toHaveProperty("normalization");
+  });
+
   it("rejects oversized output before JSON parsing", async () => {
     const result = await runEngine(demoText, {
       extract: async () => "x".repeat(MAX_OUTPUT_CHARS + 1)

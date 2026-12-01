@@ -15,6 +15,7 @@ import { RecordedExtractor } from "./recordedExtractor.js";
 import { structuredDataSchema } from "./schema.js";
 import { diagnoseOllama, OllamaExtractor } from "./ollamaExtractor.js";
 import type { Extractor } from "./extractor.js";
+import { industryTaxonomy, normalizeIndustry } from "./industryNormalization.js";
 
 const mainHelp = `AI Structured Data Engine (offline by default)
 
@@ -25,6 +26,7 @@ npm start -- --json-file response.json
 npm start -- --batch requests.json
 npm start -- --list
 npm start -- --schema
+npm start -- --taxonomy
 npm start -- --diagnose
 npm start -- --provider ollama --model INSTALLED_MODEL "business text"
 
@@ -33,6 +35,7 @@ Options:
   --provider NAME   mock (default) or ollama (fixed loopback endpoint)
   --model NAME      Exact installed local Ollama model name
   --timeout-ms N    Per-request deadline, 1..60000 (default 5000; Ollama 60000)
+  --normalize-industry  Apply learning-v1 aliases and preserve raw data in the result
   --output FILE     Save JSON to a NEW file (never overwrites)
   --help            Show help
 
@@ -48,17 +51,20 @@ npm run evaluate -- --provider ollama --model INSTALLED_MODEL --cases examples/l
 
 Defaults to five built-in cases. Reports compare expected and actual data.
 --provider, --model and --timeout-ms work as in the main command.
+--normalize-industry compares canonical industry labels and also reports raw accuracy.
 Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error.`;
 
 type CommandResult = { output: unknown; exitCode: number; outputFile?: string; help?: string };
 
 const providerFlags = {
-  provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" }
+  provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" },
+  "normalize-industry": { type: "boolean" }
 } as const;
 
 type ProviderArgs = {
   provider?: string | undefined; model?: string | undefined;
   "timeout-ms"?: string | undefined; responses?: string | undefined;
+  "normalize-industry"?: boolean | undefined;
 };
 
 async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extractor; options: EngineOptions }> {
@@ -68,7 +74,10 @@ async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extracto
   if (timeout !== undefined && (!/^[1-9]\d*$/.test(timeout) || Number(timeout) > 60000)) {
     throw new Error("--timeout-ms must be an integer between 1 and 60000");
   }
-  const options = { timeoutMs: timeout === undefined ? (provider === "ollama" ? 60000 : 5000) : Number(timeout) };
+  const options = {
+    timeoutMs: timeout === undefined ? (provider === "ollama" ? 60000 : 5000) : Number(timeout),
+    normalizeIndustry: values["normalize-industry"] === true
+  };
   if (provider === "ollama") {
     if (values.responses !== undefined) throw new Error("--responses cannot be combined with --provider ollama");
     if (!values.model) throw new Error("--provider ollama requires --model with an exact installed model name");
@@ -102,6 +111,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       "json-file": { type: "string" }, batch: { type: "string" },
       responses: { type: "string" }, output: { type: "string" },
       list: { type: "boolean" }, schema: { type: "boolean" }, diagnose: { type: "boolean" },
+      taxonomy: { type: "boolean" },
       help: { type: "boolean" }, ...providerFlags
     }
   });
@@ -109,17 +119,22 @@ export async function runMain(args: string[]): Promise<CommandResult> {
   const modes = [
     values.file !== undefined, values.stdin === true, values["json-file"] !== undefined,
     values.batch !== undefined, values.list === true, values.schema === true,
-    values.diagnose === true, positionals.length > 0
+    values.diagnose === true, values.taxonomy === true, positionals.length > 0
   ].filter(Boolean).length;
   if (modes > 1) throw new Error("Choose only one input mode");
   if ([values.responses, values.provider, values.model, values["timeout-ms"]].some((value) => value !== undefined)
-      && (values.list || values.schema || values.diagnose || values["json-file"] !== undefined)) {
+      && (values.list || values.schema || values.diagnose || values.taxonomy || values["json-file"] !== undefined)) {
     throw new Error("Provider options require text input or --batch");
+  }
+  if (values["normalize-industry"] && (values.list || values.schema || values.diagnose || values.taxonomy)) {
+    throw new Error("--normalize-industry requires text input, --batch or --json-file");
   }
 
   let output: unknown;
   let failed = false;
-  if (values.diagnose) {
+  if (values.taxonomy) {
+    output = industryTaxonomy;
+  } else if (values.diagnose) {
     const result = await diagnoseOllama();
     output = result;
     failed = !result.available || result.localModels.length === 0;
@@ -128,8 +143,10 @@ export async function runMain(args: string[]): Promise<CommandResult> {
   } else if (values.list) {
     output = examples.map(({ id, text }) => ({ id, text }));
   } else if (values["json-file"] !== undefined) {
-    const result = parseStructuredDataJson(await readTextFile(values["json-file"]));
-    output = result;
+    const rawOutput = await readTextFile(values["json-file"]);
+    const result = parseStructuredDataJson(rawOutput);
+    output = result.ok && values["normalize-industry"]
+      ? { ok: true, ...normalizeIndustry(result.data), rawOutput } : result;
     failed = !result.ok;
   } else {
     const { extractor, options } = await loadProvider(values);

@@ -14,12 +14,16 @@ export type EvaluationCase = {
 };
 
 export type EvaluationReport = {
+  comparison: "raw" | "normalized-industry";
   total: number;
   passed: number;
   failed: number;
+  rawPassed: number;
+  rawFailed: number;
   results: {
     id: string;
     passed: boolean;
+    rawPassed: boolean;
     expected: ExpectedResult;
     actual: EngineResult;
   }[];
@@ -43,9 +47,18 @@ export async function evaluate(
       ? actual.ok && isDeepStrictEqual(actual.data, expected.data)
       : !actual.ok && actual.code === expected.code;
 
-    results.push({ id: example.id, passed, expected, actual });
+    const rawPassed = expected.ok
+      ? actual.ok && isDeepStrictEqual(actual.rawData ?? actual.data, expected.data)
+      : !actual.ok && actual.code === expected.code;
+
+    results.push({ id: example.id, passed, rawPassed, expected, actual });
   }
 
   const passed = results.filter((result) => result.passed).length;
-  return { total: results.length, passed, failed: results.length - passed, results };
+  const rawPassed = results.filter((result) => result.rawPassed).length;
+  return {
+    comparison: options.normalizeIndustry ? "normalized-industry" : "raw",
+    total: results.length, passed, failed: results.length - passed,
+    rawPassed, rawFailed: results.length - rawPassed, results
+  };
 }

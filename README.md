@@ -16,6 +16,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - JSON-rapporter och export av kontraktet som JSON Schema.
 - Tidsgräns, storleksgränser och tester av kommandoradsverktyget.
 - Valbar Ollama-adapter för en redan installerad lokal modell, samt diagnoskommando.
+- Valbar, spårbar branschnormalisering med separat redovisning av modellens råa resultat.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -28,7 +29,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **114 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **143 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -93,6 +94,52 @@ Rapporten skrivs även till standard output. `--output` kräver en ny fil i en b
 
 JSON Schema skapas direkt från Zod-kontraktet och kan senare användas vid integration med en leverantör som stöder strukturerad output. Exporten aktiverar inget API. Efter ett leverantörssvar ska Zod-valideringen fortfarande köras.
 
+## Branschnormalisering med bevarat original
+
+Normalisering är ett separat, valbart steg efter Zod-valideringen. Standardläget behåller fortfarande modellens etikett. Aktivera normalisering med `--normalize-industry`:
+
+```bash
+npm start -- --taxonomy
+npm start -- --json-file examples/response.json --normalize-industry
+npm run local:extract -- --normalize-industry "Jag vill starta ett klädföretag i Sverige med en budget på 50 000 kr."
+npm run local:evaluate -- --normalize-industry
+npm run evaluate -- --provider ollama --model qwen2.5:1.5b --cases examples/local-model-holdout-cases.json --normalize-industry
+```
+
+Flaggan fungerar för text, filer, standard input, batchar, sparad JSON och utvärdering. Den ändrar endast branschen enligt projektets lilla, uttryckliga ordlista `learning-v1`. Detta är projektregler för övningen, inte en officiell branschklassificering.
+
+| Kanoniskt värde | Exempel på tillåtna alias |
+| --- | --- |
+| Fashion | clothing, apparel, kläder, klädföretag |
+| Cafe | café, kafé, coffee shop |
+| Software | mjukvara, mjukvaruföretag |
+| Bakery | bakery, bageri |
+| Consulting | consultancy, konsultverksamhet |
+| Bookstore | bookshop, bokhandel |
+
+Uppslagningen ignorerar skiftläge, normaliserar Unicode med NFKC och slår ihop blanksteg. Bara hela alias matchas. Exempelvis blir `bakery` → `Bakery` och `Clothing` → `Fashion`, medan `Retail`, `restaurant` och `Cafeteria` lämnas oförändrade. Att automatiskt ändra `restaurant` till `Cafe` skulle dölja en för bred modellklassificering.
+
+Ett lyckat normaliserat resultat innehåller:
+
+- `data`: data efter den valda branschregeln.
+- `rawData`: validerad data före branschnormalisering. Zods vanliga trimning har redan skett.
+- `rawOutput`: den exakta JSON-texten från extraktorn, eller originalfilens text vid `--json-file`.
+- `normalization`: ordlistans version, rå etikett, kanonisk etikett och status `canonical`, `normalized` eller `unmapped`.
+
+`normalization.reviewRequired` är `true` när etiketten inte finns i ordlistan. Detta är en signal att granska branschmappningen. `false` betyder endast att en känd regel matchade; det är ingen garanti för att modellens bransch, land eller övriga fakta är rätt. Ett omappat men schema-giltigt svar har fortfarande `ok: true` och statuskod 0, så automatiska konsumenter måste själva kontrollera granskningsflaggan. Normalisering räddar aldrig ogiltig JSON eller saknade fakta.
+
+Utvärderingen anger `comparison: raw` eller `normalized-industry`. `passed`/`failed` avser det valda läget, medan `rawPassed`/`rawFailed` alltid jämför de råa, validerade värdena med samma referens. Varje fall visar också sin råa träff. Land, budget och valuta jämförs fortfarande exakt och ändras aldrig av normaliseringen.
+
+Vid den senaste riktiga körningen av de fem utökade fallen var råresultatet **4/5** och resultatet efter normalisering **5/5** för samma modellsvar. Modellens råa resultat har varierat mellan körningar. Det är en observerad förbättring genom deklarerade projektregler, inte bevis för bättre modellförmåga eller generell kvalitet. Referensvärdena och modellprompten ändrades inte i detta steg.
+
+Utan en modell kan de tidigare observerade fältavvikelserna återspelas reproducerbart:
+
+```bash
+npm run evaluate -- --cases examples/local-model-holdout-cases.json --responses examples/industry-normalization-responses.json --normalize-industry
+```
+
+Den inspelade regressionsfilen återger observerade fältvärden i rekonstruerade JSON-svar. Den ger rått **3/5** och normaliserat **5/5**. Tester verifierar separat att fel land/budget/valuta och för breda branscher fortfarande underkänns.
+
 ## Gränser och felkoder
 
 | Kod | Betydelse |
@@ -138,11 +185,11 @@ qwen2.5:1.5b, lokal modelldigest:
 65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b
 ```
 
-Den faktiska körningen godkände **5/5** fall i `local-model-cases.json`. Den utökade uppsättningen `local-model-holdout-cases.json` gav **3/5** vid exakt jämförelse. Modellen skrev `bakery` i stället för `Bakery` och `Clothing` i stället för referensens `Fashion`. Land, budget och valuta stämde i dessa två fall. Saknat land och orelaterad text avvisades. Referensvärdena ändrades inte för att höja resultatet.
+Den första verifierade installationens körning godkände **5/5** fall i `local-model-cases.json`. Den utökade uppsättningen `local-model-holdout-cases.json` gav då **3/5** vid exakt jämförelse. Modellen skrev `bakery` i stället för `Bakery` och `Clothing` i stället för referensens `Fashion`. Land, budget och valuta stämde i dessa två fall. Saknat land och orelaterad text avvisades. Referensvärdena ändrades inte för att höja resultatet. Senare normalisering och mätningar beskrivs ovan.
 
 En separat svensk körning av kafétexten gav `restaurant` som bransch, med rätt land, budget och valuta. Svaret följde Zod-schemat men branschbenämningen var för bred. Den lilla modellen behöver därför fortsatt bedömning på svenska; schema-giltighet ska inte tolkas som korrekt innehåll.
 
-De extra fallen provades först efter den första uppsättningen. Ett upptäckt platshållarfel ledde sedan till striktare Zod-validering och en ny körning, så slutresultatet är inte en orörd blindutvärdering. Resultaten gäller en liten lokal modell och ett litet dataset. Branschtaxonomi och normalisering återstår innan den kan bedömas som tillförlitlig för godtycklig text.
+De extra fallen provades först efter den första uppsättningen. Ett upptäckt platshållarfel ledde sedan till striktare Zod-validering och en ny körning, så slutresultatet är inte en orörd blindutvärdering. Resultaten gäller en liten lokal modell och ett litet dataset. En liten valbar branschtaxonomi finns nu, men modellens faktakorrekthet och täckning för godtycklig text återstår att bedöma.
 
 Kontrollera först om en tjänst och lokala modellkandidater finns:
 
