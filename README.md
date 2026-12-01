@@ -17,6 +17,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Tidsgräns, storleksgränser och tester av kommandoradsverktyget.
 - Valbar Ollama-adapter för en redan installerad lokal modell, samt diagnoskommando.
 - Valbar, spårbar branschnormalisering med separat redovisning av modellens råa resultat.
+- Granskningssammanfattning för batchar/utvärdering och en valbar statuskod för väntande branschgranskning.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -29,7 +30,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **143 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **159 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -68,7 +69,7 @@ Välj ett inmatningssätt per kommando. Vanlig text som argument fungerar fortfa
 
 En batchfil är en lista med objekt som har `id` och `text`, se `examples/batch.json`. Varje rad får ett eget resultat. Batchen fortsätter när en enskild text misslyckas och rapporterar `total`, `succeeded` och `failed`.
 
-Ett fel i själva kommandot eller filformatet skrivs som JSON till standard error med statuskod 2. Ett korrekt körbart kommando vars data underkänns ger statuskod 1. Godkända körningar ger 0. Saknade filer, dubbla ID:n, okända flaggor och motstridiga inmatningssätt är kommandofel.
+Ett fel i själva kommandot eller filformatet skrivs som JSON till standard error med statuskod 2. Ett korrekt körbart kommando vars data underkänns ger statuskod 1. Godkända körningar ger 0. Med den valbara flaggan `--fail-on-review` kan giltig data som kräver branschgranskning ge statuskod 3. Saknade filer, dubbla ID:n, okända flaggor och motstridiga inmatningssätt är kommandofel.
 
 ## Egna inspelade svar
 
@@ -126,7 +127,7 @@ Ett lyckat normaliserat resultat innehåller:
 - `rawOutput`: den exakta JSON-texten från extraktorn, eller originalfilens text vid `--json-file`.
 - `normalization`: ordlistans version, rå etikett, kanonisk etikett och status `canonical`, `normalized` eller `unmapped`.
 
-`normalization.reviewRequired` är `true` när etiketten inte finns i ordlistan. Detta är en signal att granska branschmappningen. `false` betyder endast att en känd regel matchade; det är ingen garanti för att modellens bransch, land eller övriga fakta är rätt. Ett omappat men schema-giltigt svar har fortfarande `ok: true` och statuskod 0, så automatiska konsumenter måste själva kontrollera granskningsflaggan. Normalisering räddar aldrig ogiltig JSON eller saknade fakta.
+`normalization.reviewRequired` är `true` när etiketten inte finns i ordlistan. Detta är en signal att granska branschmappningen. `false` betyder endast att en känd regel matchade; det är ingen garanti för att modellens bransch, land eller övriga fakta är rätt. Ett omappat men schema-giltigt svar har fortfarande `ok: true` och normalt statuskod 0. Använd `--fail-on-review` för statuskod 3 i detta fall. Normalisering räddar aldrig ogiltig JSON eller saknade fakta.
 
 Utvärderingen anger `comparison: raw` eller `normalized-industry`. `passed`/`failed` avser det valda läget, medan `rawPassed`/`rawFailed` alltid jämför de råa, validerade värdena med samma referens. Varje fall visar också sin råa träff. Land, budget och valuta jämförs fortfarande exakt och ändras aldrig av normaliseringen.
 
@@ -139,6 +140,47 @@ npm run evaluate -- --cases examples/local-model-holdout-cases.json --responses 
 ```
 
 Den inspelade regressionsfilen återger observerade fältvärden i rekonstruerade JSON-svar. Den ger rått **3/5** och normaliserat **5/5**. Tester verifierar separat att fel land/budget/valuta och för breda branscher fortfarande underkänns.
+
+## Granskning före nästa automatiska steg
+
+Batchar och utvärderingsrapporter har en separat `review`-sammanfattning. Med normalisering anger den hur många lyckade datasvar som har en känd branschmappning och vilka ID:n som behöver granskas. Utan normalisering visas uttryckligen `checked: false`, `required: null` och `ready: null`: okontrollerade svar räknas inte som färdiggranskade.
+
+```bash
+# Tre giltiga datasvar: två kända mappningar och en okänd etikett.
+npm start -- --batch examples/review-batch.json --responses examples/review-responses.json --normalize-industry
+
+# Samma fullständiga rapport, men statuskod 3 för att stoppa nästa automatiska steg.
+npm start -- --batch examples/review-batch.json --responses examples/review-responses.json --normalize-industry --fail-on-review
+
+# Referensvärdena matchar 3/3, men en etikett kräver ändå granskning: statuskod 3.
+npm run evaluate -- --cases examples/review-cases.json --responses examples/review-responses.json --normalize-industry --fail-on-review
+```
+
+Exemplets batchrapport visar:
+
+```json
+{
+  "total": 3,
+  "succeeded": 3,
+  "failed": 0,
+  "review": { "checked": true, "required": 1, "ready": 2, "ids": ["review"] }
+}
+```
+
+`succeeded` räknar schema-giltiga datasvar. `review.ready` räknar bara lyckade svar med en känd branschmappning, inte bevisat korrekta fakta. `review.required` räknar omappade svar; oväntat saknad normaliseringsmetadata kräver också granskning när kontrollen är aktiverad. Valideringsfel räknas separat som fel, inte som godkända granskningsposter. I en utvärdering kan förväntade valideringsfel ge godkända testfall utan att vara data som går vidare. Därför summerar `ready` och `required` till antalet faktiska lyckade datasvar, inte alltid till antalet utvärderingsfall.
+
+`--fail-on-review` kräver `--normalize-industry` och fungerar även för enstaka text, filer och `--json-file`. Den ändrar inte innehållet, godkänner inget åt användaren och avbryter inte en batch vid första granskningsposten. Alla poster behandlas och rapporten sparas först, sedan väljs statuskoden:
+
+| Kod | Betydelse och prioritet |
+| --- | --- |
+| 2 | Kommandofel eller filfel, inklusive misslyckad rapportsparning. |
+| 1 | Ogiltig data eller felaktiga utvärderingsresultat, även om granskning också behövs. |
+| 3 | Inga data-/utvärderingsfel, men branschgranskning återstår och flaggan är aktiverad. |
+| 0 | Körningen godkänd enligt valda kontroller. Utan flaggan kan granskning fortfarande återstå. |
+
+Ett enstaka resultat kan alltså ha `ok: true` och ändå ge statuskod 3: strukturen är giltig men mappningen behöver granskas. Konsumenten måste respektera statuskoden för att ett efterföljande automatiskt steg ska stoppas. Rapporter sparas med `--output` även när statuskoden blir 1 eller 3. Arbetsflödet ersätter inte kontroll av modellens faktakorrekthet och gör ingen faktisk mänsklig granskning.
+
+En riktig Qwen2.5 1.5B-körning med texten `Industry: Restaurant. Country: Norway. Budget: 120000 NOK.` gav ett schema-giltigt svar med `Restaurant` kvar, `reviewRequired: true` och statuskod 3 när stoppflaggan var aktiverad. Därmed verifierades även kontrollen genom den riktiga lokala adaptern, inte bara genom inspelade svar.
 
 ## Gränser och felkoder
 

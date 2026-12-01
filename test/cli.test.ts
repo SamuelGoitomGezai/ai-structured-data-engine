@@ -177,4 +177,78 @@ describe("CLI integration", () => {
     expect(result.status).toBe(2);
     expect(JSON.parse(result.stderr)).toMatchObject({ code: "cli_error", errors: expect.any(Array) });
   });
+
+  const reviewArgs = ["--responses", "examples/review-responses.json", "--normalize-industry"];
+
+  it("keeps review gating optional while exposing pending IDs", () => {
+    const result = cli(["--batch", "examples/review-batch.json", ...reviewArgs]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      total: 3, succeeded: 3, failed: 0,
+      review: { checked: true, required: 1, ready: 2, ids: ["review"] }
+    });
+  });
+  it("exits 3 for a review-only batch and saves its complete report", async () => {
+    const filename = join(directory, "review-report.json");
+    const result = cli(["--batch", "examples/review-batch.json", ...reviewArgs, "--fail-on-review", "--output", filename]);
+    expect(result.status).toBe(3);
+    const report = JSON.parse(await readFile(filename, "utf8"));
+    expect(report.results).toHaveLength(3);
+    expect(report.review).toEqual({ checked: true, required: 1, ready: 2, ids: ["review"] });
+  });
+  it("applies the review gate to a single extracted response", () => {
+    const result = cli([...reviewArgs, "--fail-on-review", "Unmapped restaurant response."]);
+    expect(result.status).toBe(3);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, normalization: { reviewRequired: true } });
+  });
+  it("applies the review gate to saved JSON", async () => {
+    const filename = join(directory, "restaurant.json");
+    await writeFile(filename, '{"industry":"restaurant","country":"Norway","budget":1,"currency":"NOK"}');
+    const result = cli(["--json-file", filename, "--normalize-industry", "--fail-on-review"]);
+    expect(result.status).toBe(3);
+    expect(JSON.parse(result.stdout).data.industry).toBe("restaurant");
+  });
+  it("allows a mapped alias through the enabled gate", () => {
+    const result = cli([...reviewArgs, "--fail-on-review", "Known clothing alias."]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ data: { industry: "Fashion" } });
+  });
+  it.each([{ script: "src/index.ts" }, { script: "src/evaluate.ts" }])(
+    "rejects a gate without normalization in $script", ({ script }) => {
+      const result = cli(["--fail-on-review"], undefined, script);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stderr).message).toContain("requires --normalize-industry");
+    }
+  );
+  it("distinguishes a perfect evaluation score from review readiness", () => {
+    const result = cli([
+      "--cases", "examples/review-cases.json", ...reviewArgs, "--fail-on-review"
+    ], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(3);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      passed: 3, failed: 0, rawPassed: 2,
+      review: { checked: true, required: 1, ready: 2, ids: ["review"] }
+    });
+  });
+  it("prioritizes failed data over pending reviews while retaining both in the batch report", async () => {
+    const filename = join(directory, "mixed.json");
+    await writeFile(filename, JSON.stringify([
+      { id: "review", text: "Unmapped restaurant response." }, { id: "blank", text: "" }
+    ]));
+    const result = cli(["--batch", filename, ...reviewArgs, "--fail-on-review"]);
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ failed: 1, review: { required: 1, ids: ["review"] } });
+  });
+  it("prioritizes mismatched evaluation data over the review gate", async () => {
+    const filename = join(directory, "cases.json");
+    await writeFile(filename, JSON.stringify([
+      {
+        id: "review", text: "Unmapped restaurant response.",
+        expected: { ok: true, data: { industry: "Cafe", country: "Norway", budget: 120000, currency: "NOK" } }
+      }
+    ]));
+    const result = cli(["--cases", filename, ...reviewArgs, "--fail-on-review"], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ failed: 1, review: { required: 1 } });
+  });
 });

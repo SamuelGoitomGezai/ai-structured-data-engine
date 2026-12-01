@@ -1,0 +1,5 @@
+[
+  { "id": "known", "text": "Known cafe response." },
+  { "id": "alias", "text": "Known clothing alias." },
+  { "id": "review", "text": "Unmapped restaurant response." }
+]

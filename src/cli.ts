@@ -16,6 +16,7 @@ import { structuredDataSchema } from "./schema.js";
 import { diagnoseOllama, OllamaExtractor } from "./ollamaExtractor.js";
 import type { Extractor } from "./extractor.js";
 import { industryTaxonomy, normalizeIndustry } from "./industryNormalization.js";
+import { needsIndustryReview } from "./review.js";
 
 const mainHelp = `AI Structured Data Engine (offline by default)
 
@@ -36,11 +37,12 @@ Options:
   --model NAME      Exact installed local Ollama model name
   --timeout-ms N    Per-request deadline, 1..60000 (default 5000; Ollama 60000)
   --normalize-industry  Apply learning-v1 aliases and preserve raw data in the result
+  --fail-on-review  Exit 3 if valid data needs industry review (requires normalization)
   --output FILE     Save JSON to a NEW file (never overwrites)
   --help            Show help
 
 Select one input mode. No input runs the demo. Use -- before text starting with '-'.
-Exit codes: 0 success, 1 rejected data/failed cases, 2 command or file error.
+Exit codes: 0 success, 1 rejected data/failed cases, 2 command/file error, 3 industry review needed.
 Mock/recorded modes make no network calls. Ollama mode uses only 127.0.0.1:11434.
 No API keys, cloud fallback or automatic model downloads are supported.`;
 
@@ -52,13 +54,14 @@ npm run evaluate -- --provider ollama --model INSTALLED_MODEL --cases examples/l
 Defaults to five built-in cases. Reports compare expected and actual data.
 --provider, --model and --timeout-ms work as in the main command.
 --normalize-industry compares canonical industry labels and also reports raw accuracy.
-Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error.`;
+--fail-on-review exits 3 if industry mapping needs review; requires --normalize-industry.
+Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error, 3 review needed.`;
 
 type CommandResult = { output: unknown; exitCode: number; outputFile?: string; help?: string };
 
 const providerFlags = {
   provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" },
-  "normalize-industry": { type: "boolean" }
+  "normalize-industry": { type: "boolean" }, "fail-on-review": { type: "boolean" }
 } as const;
 
 type ProviderArgs = {
@@ -116,6 +119,9 @@ export async function runMain(args: string[]): Promise<CommandResult> {
     }
   });
   if (values.help) return { output: null, exitCode: 0, help: mainHelp };
+  if (values["fail-on-review"] && !values["normalize-industry"]) {
+    throw new Error("--fail-on-review requires --normalize-industry");
+  }
   const modes = [
     values.file !== undefined, values.stdin === true, values["json-file"] !== undefined,
     values.batch !== undefined, values.list === true, values.schema === true,
@@ -132,6 +138,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
 
   let output: unknown;
   let failed = false;
+  let reviewRequired = false;
   if (values.taxonomy) {
     output = industryTaxonomy;
   } else if (values.diagnose) {
@@ -145,8 +152,13 @@ export async function runMain(args: string[]): Promise<CommandResult> {
   } else if (values["json-file"] !== undefined) {
     const rawOutput = await readTextFile(values["json-file"]);
     const result = parseStructuredDataJson(rawOutput);
-    output = result.ok && values["normalize-industry"]
-      ? { ok: true, ...normalizeIndustry(result.data), rawOutput } : result;
+    if (result.ok && values["normalize-industry"]) {
+      const normalized = { ok: true as const, ...normalizeIndustry(result.data), rawOutput };
+      output = normalized;
+      reviewRequired = needsIndustryReview(normalized);
+    } else {
+      output = result;
+    }
     failed = !result.ok;
   } else {
     const { extractor, options } = await loadProvider(values);
@@ -155,6 +167,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       const result = await runBatch(items, extractor, options);
       output = result;
       failed = result.failed > 0;
+      reviewRequired = (result.review.required ?? 0) > 0;
     } else {
       const text = values.file !== undefined ? await readTextFile(values.file)
         : values.stdin ? await readStdin()
@@ -162,10 +175,11 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       const result = await runEngine(text, extractor, options);
       output = result;
       failed = !result.ok;
+      reviewRequired = options.normalizeIndustry === true && needsIndustryReview(result);
     }
   }
   return {
-    output, exitCode: failed ? 1 : 0,
+    output, exitCode: failed ? 1 : values["fail-on-review"] && reviewRequired ? 3 : 0,
     ...(values.output !== undefined ? { outputFile: values.output } : {})
   };
 }
@@ -179,6 +193,9 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
     }
   });
   if (values.help) return { output: null, exitCode: 0, help: evaluationHelp };
+  if (values["fail-on-review"] && !values["normalize-industry"]) {
+    throw new Error("--fail-on-review requires --normalize-industry");
+  }
   if (values.provider === "ollama" && values.cases === undefined) {
     throw new Error("Ollama evaluation requires --cases; the default cases are specific to the mock provider");
   }
@@ -187,7 +204,8 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
   const { extractor, options } = await loadProvider(values);
   const report = await evaluate(cases, extractor, options);
   return {
-    output: report, exitCode: report.failed > 0 ? 1 : 0,
+    output: report, exitCode: report.failed > 0 ? 1
+      : values["fail-on-review"] && (report.review.required ?? 0) > 0 ? 3 : 0,
     ...(values.output !== undefined ? { outputFile: values.output } : {})
   };
 }

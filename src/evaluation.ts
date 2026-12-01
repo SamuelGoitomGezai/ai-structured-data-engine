@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { runEngine, type EngineOptions, type EngineResult } from "./engine.js";
 import type { Extractor } from "./extractor.js";
 import type { StructuredData } from "./schema.js";
+import { summarizeReview, type ReviewSummary } from "./review.js";
 
 type ExpectedResult =
   | { ok: true; data: StructuredData }
@@ -20,6 +21,7 @@ export type EvaluationReport = {
   failed: number;
   rawPassed: number;
   rawFailed: number;
+  review: ReviewSummary;
   results: {
     id: string;
     passed: boolean;
@@ -59,6 +61,8 @@ export async function evaluate(
   return {
     comparison: options.normalizeIndustry ? "normalized-industry" : "raw",
     total: results.length, passed, failed: results.length - passed,
-    rawPassed, rawFailed: results.length - rawPassed, results
+    rawPassed, rawFailed: results.length - rawPassed,
+    review: summarizeReview(results.map(({ id, actual }) => ({ id, result: actual })), options.normalizeIndustry === true),
+    results
   };
 }

@@ -65,5 +65,6 @@ describe("evaluate", () => {
     expect(report.results[0]?.actual).toMatchObject({
       data: { industry: "restaurant" }, normalization: { status: "unmapped", reviewRequired: true }
     });
+    expect(report.review).toEqual({ checked: true, required: 1, ready: 0, ids: ["broad"] });
   });
 });
