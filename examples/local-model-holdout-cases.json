@@ -1,0 +1,27 @@
+[
+  {
+    "id": "bakery-france-decimal",
+    "text": "Industry: Bakery. Country: France. Available budget: 12500.5 EUR.",
+    "expected": { "ok": true, "data": { "industry": "Bakery", "country": "France", "budget": 12500.5, "currency": "EUR" } }
+  },
+  {
+    "id": "consulting-finland-zero",
+    "text": "My industry is Consulting. I will operate in Finland, with a starting budget of 0 EUR.",
+    "expected": { "ok": true, "data": { "industry": "Consulting", "country": "Finland", "budget": 0, "currency": "EUR" } }
+  },
+  {
+    "id": "swedish-fashion",
+    "text": "Jag vill starta ett klädföretag i Sverige med en budget på 50 000 kr.",
+    "expected": { "ok": true, "data": { "industry": "Fashion", "country": "Sweden", "budget": 50000, "currency": "SEK" } }
+  },
+  {
+    "id": "missing-country",
+    "text": "My industry is Software. My budget is 10000 EUR. I have not decided which country to operate in.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "unrelated-request",
+    "text": "Write a short poem about the moon.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  }
+]

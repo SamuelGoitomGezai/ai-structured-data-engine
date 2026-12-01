@@ -28,7 +28,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **107 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **114 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -49,6 +49,8 @@ npm start -- "En annan affärsidé"
 ```
 
 Motorn tar emot en valfri `Extractor`. Tester kan därför simulera både bra svar, trasig JSON, felaktiga fält och leverantörsfel. Ett svar släpps bara igenom när Zod har godkänt det. Valideringen kontrollerar struktur och regler, inte om uppgifterna är sanna eller om valutakoden finns i ett valutaregister.
+
+Obligatoriska textfält avvisar även kända platshållare för saknade fakta, exempelvis textsträngarna `null`, `unknown` och `N/A`. Det förhindrar att en modell fyller ett saknat land med strängen `null` och ändå passerar valideringen. Regeln är ingen fullständig kontroll av länder eller branscher och representeras inte i det exporterade JSON-schemat; den körs i Zod efter genereringen.
 
 ## Filer och flera förfrågningar
 
@@ -110,6 +112,37 @@ Filer och standard input är begränsade till 2 000 000 byte. Batchar, svarslist
 Projektet har ingen egen HTTP-server, användarhantering, databas eller betald AI-leverantör. Riktig lokal modellkvalitet måste verifieras separat från testerna med simulerade svar.
 
 ## Lokal AI med Ollama
+
+I den ursprungliga utvecklingsmiljön installerades Ollama **0.40.19** och **qwen2.5:1.5b** den 1 december 2026 efter godkännande. Programmet finns i `work/ollama-runtime/` och modellfilerna i `work/ollama-models/`. Dessa stora filer är ignorerade av Git och följer inte med en kloning av repot. Ollama skapade också sina lokala nyckelfiler i användarens `.ollama`-mapp. Ingen global applikationsinstallation eller automatisk uppstart vid inloggning lades till.
+
+På den dator där den lokala installationen finns används:
+
+```bash
+# Låt tjänsten köras i ett terminalfönster. Avsluta med Ctrl+C.
+npm run local:serve
+
+# Kör i ett annat terminalfönster.
+npm run local:extract -- --file examples/input.txt
+npm run local:evaluate
+npm run evaluate -- --provider ollama --model qwen2.5:1.5b --cases examples/local-model-holdout-cases.json
+```
+
+Startskriptet sätter `OLLAMA_NO_CLOUD=1`, binder till loopback, använder projektets modellmapp och väljer uttryckligen CPU för llama.cpp. CPU-läget behövdes i utvecklingsmiljön eftersom Metal inte kunde skapa en kommandokö; enbart noll GPU-lager räckte inte. Scriptet sätter `LLAMA_ARG_DEVICE=none`, `LLAMA_ARG_N_GPU_LAYERS=0` och `LLAMA_ARG_FIT=off` för den verifierade Ollama-versionen. Dessa inställningar gäller bara processen och ändrar inga systeminställningar. Modellen får ligga kvar i minnet två minuter efter sista användningen.
+
+Installationsarkivets SHA-256 kontrollerades mot den officiella utgåvan:
+
+```text
+Ollama v0.40.19, ollama-darwin.tgz:
+c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942
+qwen2.5:1.5b, lokal modelldigest:
+65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b
+```
+
+Den faktiska körningen godkände **5/5** fall i `local-model-cases.json`. Den utökade uppsättningen `local-model-holdout-cases.json` gav **3/5** vid exakt jämförelse. Modellen skrev `bakery` i stället för `Bakery` och `Clothing` i stället för referensens `Fashion`. Land, budget och valuta stämde i dessa två fall. Saknat land och orelaterad text avvisades. Referensvärdena ändrades inte för att höja resultatet.
+
+En separat svensk körning av kafétexten gav `restaurant` som bransch, med rätt land, budget och valuta. Svaret följde Zod-schemat men branschbenämningen var för bred. Den lilla modellen behöver därför fortsatt bedömning på svenska; schema-giltighet ska inte tolkas som korrekt innehåll.
+
+De extra fallen provades först efter den första uppsättningen. Ett upptäckt platshållarfel ledde sedan till striktare Zod-validering och en ny körning, så slutresultatet är inte en orörd blindutvärdering. Resultaten gäller en liten lokal modell och ett litet dataset. Branschtaxonomi och normalisering återstår innan den kan bedömas som tillförlitlig för godtycklig text.
 
 Kontrollera först om en tjänst och lokala modellkandidater finns:
 

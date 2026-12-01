@@ -21,6 +21,13 @@ describe("parseStructuredData", () => {
     expect(parseStructuredData({ ...valid, industry: " " }).ok).toBe(false);
   });
 
+  it.each(["null", " NULL ", "unknown", "undefined", "N/A", "not decided", "saknas"])(
+    "rejects missing-fact placeholders in required text fields: %j", (placeholder) => {
+      expect(parseStructuredData({ ...valid, country: placeholder }).ok).toBe(false);
+      expect(parseStructuredData({ ...valid, industry: placeholder }).ok).toBe(false);
+    }
+  );
+
   it("accepts decimal and zero budgets and trims text fields", () => {
     expect(parseStructuredData({ ...valid, budget: 0 }).ok).toBe(true);
     expect(parseStructuredData({ ...valid, budget: 10.5, industry: " Fashion ", country: " Sweden " }))
