@@ -15,8 +15,9 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Egna inspelade svar och utvärderingsfall via validerade JSON-filer.
 - JSON-rapporter och export av kontraktet som JSON Schema.
 - Tidsgräns, storleksgränser och tester av kommandoradsverktyget.
+- Valbar Ollama-adapter för en redan installerad lokal modell, samt diagnoskommando.
 
-Det finns ingen AI-leverantör och ingen betald API-användning i detta steg. Det är medvetet: vi lär oss först kontraktet och testningen. Senare kan vi lägga till en adapter bakom samma validering, till exempel en mockad adapter först och en riktig leverantör först efter uttryckligt godkännande.
+Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
 ## Kom igång
 
@@ -27,7 +28,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **68 tester passerar**.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **107 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -104,9 +105,38 @@ JSON Schema skapas direkt från Zod-kontraktet och kan senare användas vid inte
 
 Filer och standard input är begränsade till 2 000 000 byte. Batchar, svarslistor och utvärderingsdataset får innehålla 1–1 000 poster, med unika ID:n eller svarstexter. Använd vanliga filer som indata.
 
-`runEngine(text, extractor, { timeoutMs: 5000 })` har fem sekunders standardgräns. Giltiga tidsgränser är heltal mellan 1 och 60 000 millisekunder. Motorn skickar en `AbortSignal` till extraktorn och returnerar timeout även om extraktorn ignorerar signalen. En framtida nätverksadapter måste använda signalen för att avbryta sitt underliggande anrop. Batchar körs sekventiellt; tidsgränsen gäller per post.
+`runEngine(text, extractor, { timeoutMs: 5000 })` har fem sekunders standardgräns. Giltiga tidsgränser är heltal mellan 1 och 60 000 millisekunder. Motorn skickar en `AbortSignal` till extraktorn och returnerar timeout även om extraktorn ignorerar signalen. Ollama-adaptern vidarebefordrar signalen till HTTP-anropet. Batchar körs sekventiellt; tidsgränsen gäller per post. Kommandoraden stöder `--timeout-ms` och väljer 60 sekunder som standard för Ollama, fem för mock/inspelade svar.
 
-Projektet har ännu ingen HTTP-server, användarhantering, databas eller verklig AI-leverantör. Nästa integration bör läggas bakom `Extractor` och testas med ett separat utvärderingsdataset innan betalda anrop godkänns.
+Projektet har ingen egen HTTP-server, användarhantering, databas eller betald AI-leverantör. Riktig lokal modellkvalitet måste verifieras separat från testerna med simulerade svar.
+
+## Lokal AI med Ollama
+
+Kontrollera först om en tjänst och lokala modellkandidater finns:
+
+```bash
+npm start -- --diagnose
+```
+
+Diagnosen frågar endast efter modellistan på `http://127.0.0.1:11434`; den startar ingen generering och laddar inte ned någonting. `available` beskriver om en kompatibel tjänst svarade. `localModels` innehåller kandidater, medan `generationTested` alltid är `false`. Diagnosen ger statuskod 1 om ingen tjänst eller lokal kandidat finns. Ett listat modellnamn är inte i sig bevis på att generering fungerar.
+
+När tjänsten körs och en lokal textmodell redan är installerad kan du välja exakt namn från diagnosen:
+
+```bash
+npm start -- --provider ollama --model DITT_EXAKTA_MODELLNAMN --file examples/input.txt
+npm run evaluate -- --provider ollama --model DITT_EXAKTA_MODELLNAMN --cases examples/local-model-cases.json
+```
+
+`DITT_EXAKTA_MODELLNAMN` är en platshållare, inte en modell att hämta. Modellinstallation och nedladdning ingår inte i dessa kommandon. De kan kräva flera GB diskutrymme och minne och görs separat efter ett uttryckligt val.
+
+Adaptern använder en fast loopbackadress och avvisar omdirigeringar. Innan text skickas för generering kontrolleras att modellen finns i listan, har lokal storlek och saknar fjärrmetadata, samt att `/api/show` anger en lokal arkitektur och textgenerering. Molnnamn och fjärrmodeller avvisas. Den lokala Ollama-tjänsten är betrodd: kör den med `OLLAMA_NO_CLOUD=1` för att även inaktivera dess molnfunktioner. Verktyget ändrar inga server- eller systeminställningar åt dig.
+
+Begäran till `/api/generate` använder `stream: false`, JSON Schema från Zod och temperatur 0. Schemat tillåter ett affärsobjekt eller `null` så att modellen kan avstå när fakta saknas. `null` godkänns inte som affärsdata av motorn och ger `invalid_output`. Systeminstruktionen ber modellen att tolka användartexten som data och inte hitta på saknade fakta; det garanterar inte korrekt extraktion eller motstånd mot promptinjektion.
+
+Alla modellsvar valideras fortfarande med Zod. Transporten begränsar hela HTTP-svaret till 2 MB och avvisar ofullständig generering. Leverantörsfel ger `extraction_failed`; använd diagnosen och kontrollera modellnamn, tjänst och stöd för strukturerad output vid felsökning. Standardläget byter aldrig automatiskt till Ollama eller en annan leverantör.
+
+Ollama-utvärdering kräver `--cases`. `examples/local-model-cases.json` har omformulerade texter, en ny bokhandelsidé, saknade fakta och tom text. Det skiljer faktisk extraktion från att slå upp en exakt mocktext. Värdena måste matcha referensen exakt, så även rimliga synonymer kan ge ett underkänt fall. Datasetet är ett litet funktionstest, inte en allmän kvalitetsmätning.
+
+Referenser: [Ollamas genererings-API](https://docs.ollama.com/api/generate), [modellmetadata](https://docs.ollama.com/api-reference/show-model-details), [officiellt API-schema](https://raw.githubusercontent.com/ollama/ollama/main/docs/openapi.yaml) och [lokalt läge utan molnfunktioner](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features).
 
 ## Lokal utvärdering
 
@@ -125,4 +155,4 @@ Förväntad sammanfattning är `total: 5`, `passed: 5`, `failed: 0`. Detta visar
 3. Vad är skillnaden mellan trasig JSON och giltig JSON med fel fält?
 4. Varför returnerar funktionen ett resultat med `ok: true` eller `ok: false` i stället för att kasta ett fel?
 
-När vi återupptar teorin följer vi anropet från `src/index.ts` till `src/engine.ts`, `src/mockExtractor.ts` och slutligen Zod-valideringen. Vi jämför också validering med utvärdering: korrekt form respektive förväntat innehåll. En riktig AI-leverantör kräver separat godkännande innan API-anrop aktiveras.
+När vi återupptar teorin följer vi anropet från `src/index.ts` till `src/engine.ts`, extraktorn och slutligen Zod-valideringen. Vi jämför också validering med utvärdering: korrekt form respektive förväntat innehåll. Betalda API-anrop kräver separat godkännande.

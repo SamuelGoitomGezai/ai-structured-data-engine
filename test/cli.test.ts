@@ -23,6 +23,31 @@ describe("CLI integration", () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, data: { budget: 50000 } });
   });
+  it.each([
+    { args: ["--provider", "remote"] },
+    { args: ["--provider", "ollama"] },
+    { args: ["--model", "fixture:latest"] },
+    { args: ["--provider", "ollama", "--model", "fixture:cloud"] },
+    { args: ["--provider", "ollama", "--model", "fixture:latest", "--responses", "examples/responses.json"] },
+    { args: ["--provider", "ollama", "--model", "fixture:latest", "--schema"] },
+    { args: ["--timeout-ms", "0"] },
+    { args: ["--timeout-ms", "1.5"] },
+    { args: ["--timeout-ms", "60001"] }
+  ])("rejects unsuitable provider configuration before making network requests: $args", ({ args }) => {
+    const result = cli(args);
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr).code).toBe("cli_error");
+  });
+  it("keeps explicit mock mode offline and supports a configurable deadline", () => {
+    const result = cli(["--provider", "mock", "--timeout-ms", "1000"]);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).ok).toBe(true);
+  });
+  it("requires a separate evaluation dataset for the local model", () => {
+    const result = cli(["--provider", "ollama", "--model", "fixture:latest"], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(2);
+    expect(JSON.parse(result.stderr).message).toContain("requires --cases");
+  });
   it("accepts piped text", () => {
     const result = cli(["--stdin"], `${demoText}\n`);
     expect(result.status).toBe(0);

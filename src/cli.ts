@@ -5,7 +5,7 @@ import {
   batchSchema, casesSchema, MAX_FILE_BYTES, readJsonFile, readTextFile,
   responsesSchema, saveReport
 } from "./dataFiles.js";
-import { runEngine } from "./engine.js";
+import { runEngine, type EngineOptions } from "./engine.js";
 import { evaluate } from "./evaluation.js";
 import { evaluationCases } from "./evaluationCases.js";
 import { examples } from "./examples.js";
@@ -13,8 +13,10 @@ import { demoText, MockExtractor } from "./mockExtractor.js";
 import { parseStructuredDataJson } from "./parseStructuredData.js";
 import { RecordedExtractor } from "./recordedExtractor.js";
 import { structuredDataSchema } from "./schema.js";
+import { diagnoseOllama, OllamaExtractor } from "./ollamaExtractor.js";
+import type { Extractor } from "./extractor.js";
 
-const mainHelp = `AI Structured Data Engine (offline)
+const mainHelp = `AI Structured Data Engine (offline by default)
 
 npm start -- [text]
 npm start -- --file input.txt
@@ -23,29 +25,61 @@ npm start -- --json-file response.json
 npm start -- --batch requests.json
 npm start -- --list
 npm start -- --schema
+npm start -- --diagnose
+npm start -- --provider ollama --model INSTALLED_MODEL "business text"
 
 Options:
   --responses FILE  Replay saved responses instead of built-in examples
+  --provider NAME   mock (default) or ollama (fixed loopback endpoint)
+  --model NAME      Exact installed local Ollama model name
+  --timeout-ms N    Per-request deadline, 1..60000 (default 5000; Ollama 60000)
   --output FILE     Save JSON to a NEW file (never overwrites)
   --help            Show help
 
 Select one input mode. No input runs the demo. Use -- before text starting with '-'.
 Exit codes: 0 success, 1 rejected data/failed cases, 2 command or file error.
-No network calls or API keys are used.`;
+Mock/recorded modes make no network calls. Ollama mode uses only 127.0.0.1:11434.
+No API keys, cloud fallback or automatic model downloads are supported.`;
 
-const evaluationHelp = `Offline evaluation
+const evaluationHelp = `Structured data evaluation (offline by default)
 
 npm run evaluate -- [--cases cases.json] [--responses responses.json] [--output report.json]
+npm run evaluate -- --provider ollama --model INSTALLED_MODEL --cases examples/local-model-cases.json
 
 Defaults to five built-in cases. Reports compare expected and actual data.
+--provider, --model and --timeout-ms work as in the main command.
 Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error.`;
 
 type CommandResult = { output: unknown; exitCode: number; outputFile?: string; help?: string };
 
-async function loadExtractor(filename: string | undefined) {
-  return filename === undefined
-    ? new MockExtractor()
-    : new RecordedExtractor(responsesSchema.parse(await readJsonFile(filename)));
+const providerFlags = {
+  provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" }
+} as const;
+
+type ProviderArgs = {
+  provider?: string | undefined; model?: string | undefined;
+  "timeout-ms"?: string | undefined; responses?: string | undefined;
+};
+
+async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extractor; options: EngineOptions }> {
+  const provider = values.provider ?? "mock";
+  if (provider !== "mock" && provider !== "ollama") throw new Error("--provider must be mock or ollama");
+  const timeout = values["timeout-ms"];
+  if (timeout !== undefined && (!/^[1-9]\d*$/.test(timeout) || Number(timeout) > 60000)) {
+    throw new Error("--timeout-ms must be an integer between 1 and 60000");
+  }
+  const options = { timeoutMs: timeout === undefined ? (provider === "ollama" ? 60000 : 5000) : Number(timeout) };
+  if (provider === "ollama") {
+    if (values.responses !== undefined) throw new Error("--responses cannot be combined with --provider ollama");
+    if (!values.model) throw new Error("--provider ollama requires --model with an exact installed model name");
+    return { extractor: new OllamaExtractor(values.model), options };
+  }
+  if (values.model !== undefined) throw new Error("--model requires --provider ollama");
+  return {
+    extractor: values.responses === undefined ? new MockExtractor()
+      : new RecordedExtractor(responsesSchema.parse(await readJsonFile(values.responses))),
+    options
+  };
 }
 
 async function readStdin(): Promise<string> {
@@ -67,22 +101,29 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       file: { type: "string" }, stdin: { type: "boolean" },
       "json-file": { type: "string" }, batch: { type: "string" },
       responses: { type: "string" }, output: { type: "string" },
-      list: { type: "boolean" }, schema: { type: "boolean" }, help: { type: "boolean" }
+      list: { type: "boolean" }, schema: { type: "boolean" }, diagnose: { type: "boolean" },
+      help: { type: "boolean" }, ...providerFlags
     }
   });
   if (values.help) return { output: null, exitCode: 0, help: mainHelp };
   const modes = [
     values.file !== undefined, values.stdin === true, values["json-file"] !== undefined,
-    values.batch !== undefined, values.list === true, values.schema === true, positionals.length > 0
+    values.batch !== undefined, values.list === true, values.schema === true,
+    values.diagnose === true, positionals.length > 0
   ].filter(Boolean).length;
   if (modes > 1) throw new Error("Choose only one input mode");
-  if (values.responses !== undefined && (values.list || values.schema || values["json-file"] !== undefined)) {
-    throw new Error("--responses requires text input or --batch");
+  if ([values.responses, values.provider, values.model, values["timeout-ms"]].some((value) => value !== undefined)
+      && (values.list || values.schema || values.diagnose || values["json-file"] !== undefined)) {
+    throw new Error("Provider options require text input or --batch");
   }
 
   let output: unknown;
   let failed = false;
-  if (values.schema) {
+  if (values.diagnose) {
+    const result = await diagnoseOllama();
+    output = result;
+    failed = !result.available || result.localModels.length === 0;
+  } else if (values.schema) {
     output = z.toJSONSchema(structuredDataSchema);
   } else if (values.list) {
     output = examples.map(({ id, text }) => ({ id, text }));
@@ -91,17 +132,17 @@ export async function runMain(args: string[]): Promise<CommandResult> {
     output = result;
     failed = !result.ok;
   } else {
-    const extractor = await loadExtractor(values.responses);
+    const { extractor, options } = await loadProvider(values);
     if (values.batch !== undefined) {
       const items = batchSchema.parse(await readJsonFile(values.batch));
-      const result = await runBatch(items, extractor);
+      const result = await runBatch(items, extractor, options);
       output = result;
       failed = result.failed > 0;
     } else {
       const text = values.file !== undefined ? await readTextFile(values.file)
         : values.stdin ? await readStdin()
         : positionals.length > 0 ? positionals.join(" ") : demoText;
-      const result = await runEngine(text, extractor);
+      const result = await runEngine(text, extractor, options);
       output = result;
       failed = !result.ok;
     }
@@ -117,13 +158,17 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
     args, strict: true,
     options: {
       cases: { type: "string" }, responses: { type: "string" },
-      output: { type: "string" }, help: { type: "boolean" }
+      output: { type: "string" }, help: { type: "boolean" }, ...providerFlags
     }
   });
   if (values.help) return { output: null, exitCode: 0, help: evaluationHelp };
+  if (values.provider === "ollama" && values.cases === undefined) {
+    throw new Error("Ollama evaluation requires --cases; the default cases are specific to the mock provider");
+  }
   const cases = values.cases === undefined
     ? evaluationCases : casesSchema.parse(await readJsonFile(values.cases));
-  const report = await evaluate(cases, await loadExtractor(values.responses));
+  const { extractor, options } = await loadProvider(values);
+  const report = await evaluate(cases, extractor, options);
   return {
     output: report, exitCode: report.failed > 0 ? 1 : 0,
     ...(values.output !== undefined ? { outputFile: values.output } : {})

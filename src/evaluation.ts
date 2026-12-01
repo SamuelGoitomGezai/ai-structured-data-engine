@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { runEngine, type EngineResult } from "./engine.js";
+import { runEngine, type EngineOptions, type EngineResult } from "./engine.js";
 import type { Extractor } from "./extractor.js";
 import type { StructuredData } from "./schema.js";
 
@@ -28,7 +28,8 @@ export type EvaluationReport = {
 /** Compare content as well as schema validity against independent expectations. */
 export async function evaluate(
   cases: readonly EvaluationCase[],
-  extractor: Extractor
+  extractor: Extractor,
+  options: EngineOptions = {}
 ): Promise<EvaluationReport> {
   if (cases.length === 0) {
     throw new Error("Evaluation requires at least one case");
@@ -36,7 +37,7 @@ export async function evaluate(
 
   const results: EvaluationReport["results"] = [];
   for (const example of cases) {
-    const actual = await runEngine(example.text, extractor);
+    const actual = await runEngine(example.text, extractor, options);
     const expected = example.expected;
     const passed = expected.ok
       ? actual.ok && isDeepStrictEqual(actual.data, expected.data)

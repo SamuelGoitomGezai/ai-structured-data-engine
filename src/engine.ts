@@ -12,6 +12,7 @@ export const engineErrorCodes = [
 
 export const MAX_INPUT_CHARS = 10_000;
 export const MAX_OUTPUT_CHARS = 100_000;
+export type EngineOptions = { timeoutMs?: number };
 
 export type EngineResult =
   | { ok: true; data: StructuredData }
@@ -25,7 +26,7 @@ export type EngineResult =
 export async function runEngine(
   text: string,
   extractor: Extractor,
-  options: { timeoutMs?: number } = {}
+  options: EngineOptions = {}
 ): Promise<EngineResult> {
   const timeoutMs = options.timeoutMs ?? 5_000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60_000) {
