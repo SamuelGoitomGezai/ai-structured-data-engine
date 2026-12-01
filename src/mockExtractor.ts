@@ -1,22 +1,21 @@
 import type { Extractor } from "./extractor.js";
+import { examples } from "./examples.js";
 
-export const demoText =
-  "Jag vill starta ett klädföretag i Sverige med en budget på 50 000 kr.";
-
-export const demoOutput = JSON.stringify({
-  industry: "Fashion",
-  country: "Sweden",
-  budget: 50_000,
-  currency: "SEK"
-});
+export const demoText = examples[0].text;
+export const demoOutput = examples[0].output;
 
 /** Fixed test data, not a model: unknown text must never get a made-up answer. */
 export class MockExtractor implements Extractor {
+  private readonly responses = new Map(
+    examples.map(({ text, output }) => [text, output] as [string, string])
+  );
+
   async extract(text: string): Promise<string> {
-    if (text.trim() !== demoText) {
+    const response = this.responses.get(text.trim());
+    if (response === undefined) {
       throw new Error("No mock response exists for this text");
     }
 
-    return demoOutput;
+    return response;
   }
 }

@@ -21,15 +21,22 @@ npm install
 npm test
 npm run typecheck
 npm start
+npm run evaluate
 ```
 
-Förväntat resultat från testerna: **15 tester passerar**.
+Förväntat resultat från testerna: **19 tester passerar**.
 
 `npm start` kör den här förberedda exempeltexten:
 
 > Jag vill starta ett klädföretag i Sverige med en budget på 50 000 kr.
 
-Mocken har ett fast svar för exakt den texten (inledande och avslutande blanksteg ignoreras). Den är ingen AI-modell och tolkar inte godtycklig text. En annan text ger `extraction_failed`, tom text ger `empty_input`, och ogiltig leverantörsoutput ger `invalid_output`. Misslyckade körningar avslutas med statuskod 1.
+Mocken har fasta svar för tre exempel i `src/examples.ts`: klädföretag i Sverige, kafé i Norge och mjukvaruföretag i Tyskland med nollbudget. Inledande och avslutande blanksteg ignoreras. Den är ingen AI-modell och tolkar inte godtycklig text. Okänd text ger `extraction_failed`, tom text ger `empty_input`, och ogiltig leverantörsoutput ger `invalid_output`. Misslyckade körningar avslutas med statuskod 1.
+
+Prova kaféexemplet:
+
+```bash
+npm start -- "Jag vill öppna ett kafé i Norge med en budget på 120 000 NOK."
+```
 
 Prova ett fel utan API-kostnad:
 
@@ -38,6 +45,14 @@ npm start -- "En annan affärsidé"
 ```
 
 Motorn tar emot en valfri `Extractor`. Tester kan därför simulera både bra svar, trasig JSON, felaktiga fält och leverantörsfel. Ett svar släpps bara igenom när Zod har godkänt det. Valideringen kontrollerar struktur och regler, inte om uppgifterna är sanna eller om valutakoden finns i ett valutaregister.
+
+## Lokal utvärdering
+
+`npm run evaluate` kör fem fall: tre affärsexempel, tom text och okänd text. Rapporten innehåller förväntat och faktiskt resultat för varje fall samt antal godkända och underkända fall. Statuskoden är 1 om något fall misslyckas.
+
+Förväntningarna i `src/evaluationCases.ts` är skrivna separat från mockens svar. Utvärderingen jämför alla värden i lyckade svar, inklusive budget och valuta. För fel jämför den felkoden. Därför räcker det inte att svara med schema-giltig JSON som innehåller fel land eller budget.
+
+Förväntad sammanfattning är `total: 5`, `passed: 5`, `failed: 0`. Detta visar att det lokala flödet fungerar med de förberedda fallen. Det är inte ett mått på en AI-modells förmåga; den behöver senare utvärderas mot ett separat dataset.
 
 ## Första kunskapsövningen
 
@@ -48,4 +63,4 @@ Motorn tar emot en valfri `Extractor`. Tester kan därför simulera både bra sv
 3. Vad är skillnaden mellan trasig JSON och giltig JSON med fel fält?
 4. Varför returnerar funktionen ett resultat med `ok: true` eller `ok: false` i stället för att kasta ett fel?
 
-När vi återupptar teorin följer vi anropet från `src/index.ts` till `src/engine.ts`, `src/mockExtractor.ts` och slutligen Zod-valideringen. Nästa praktiska steg kan vara fler lokala exempel. En riktig AI-leverantör kräver separat godkännande innan API-anrop aktiveras.
+När vi återupptar teorin följer vi anropet från `src/index.ts` till `src/engine.ts`, `src/mockExtractor.ts` och slutligen Zod-valideringen. Vi jämför också validering med utvärdering: korrekt form respektive förväntat innehåll. En riktig AI-leverantör kräver separat godkännande innan API-anrop aktiveras.

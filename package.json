@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc",
     "start": "node --import tsx src/index.ts",
+    "evaluate": "node --import tsx src/evaluate.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"
