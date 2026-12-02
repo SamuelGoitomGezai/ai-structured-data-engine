@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { demoText } from "../src/mockExtractor.js";
+import { runMain, runEvaluation } from "../src/cli.js";
+import { fingerprintJson, fingerprintText } from "../src/runMetadata.js";
+import { ollamaGenerationSettings, ollamaSystemPrompt } from "../src/ollamaExtractor.js";
 
 function cli(args: string[], input?: string, script = "src/index.ts") {
   const result = spawnSync(process.execPath, ["--import", "tsx", script, ...args], {
@@ -42,6 +45,11 @@ describe("CLI integration", () => {
     const result = cli(["--provider", "mock", "--timeout-ms", "1000"]);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout).ok).toBe(true);
+    expect(JSON.parse(result.stdout).run).toMatchObject({
+      operation: "extract", provider: { kind: "mock", requestedModel: null, responseSetSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      configuration: { timeoutMs: 1000, normalizeIndustry: false, taxonomyVersion: null, failOnReview: false },
+      input: { kind: "text", sha256: fingerprintJson(demoText) }
+    });
   });
   it("requires a separate evaluation dataset for the local model", () => {
     const result = cli(["--provider", "ollama", "--model", "fixture:latest"], undefined, "src/evaluate.ts");
@@ -72,6 +80,10 @@ describe("CLI integration", () => {
     const result = cli(["--json-file", "examples/response.json"]);
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true });
+    expect(JSON.parse(result.stdout).run).toMatchObject({
+      operation: "validate-json", provider: { kind: "validation-only", requestedModel: null, responseSetSha256: null },
+      configuration: { timeoutMs: null }, input: { kind: "json-text" }
+    });
   });
   it("returns status 1 for invalid JSON data", async () => {
     const filename = join(directory, "bad.json");
@@ -195,6 +207,11 @@ describe("CLI integration", () => {
     const report = JSON.parse(await readFile(filename, "utf8"));
     expect(report.results).toHaveLength(3);
     expect(report.review).toEqual({ checked: true, required: 1, ready: 2, ids: ["review"] });
+    expect(report.run).toMatchObject({
+      operation: "batch", provider: { kind: "recorded" },
+      configuration: { normalizeIndustry: true, taxonomyVersion: "learning-v1", failOnReview: true },
+      input: { kind: "batch-requests" }
+    });
   });
   it("applies the review gate to a single extracted response", () => {
     const result = cli([...reviewArgs, "--fail-on-review", "Unmapped restaurant response."]);
@@ -250,5 +267,47 @@ describe("CLI integration", () => {
     const result = cli(["--cases", filename, ...reviewArgs, "--fail-on-review"], undefined, "src/evaluate.ts");
     expect(result.status).toBe(1);
     expect(JSON.parse(result.stdout)).toMatchObject({ failed: 1, review: { required: 1 } });
+  });
+
+  it("separates input fingerprints from recorded provider fingerprints", async () => {
+    const filename = join(directory, "responses.json");
+    const first = [{ text: demoText, output: '{"industry":"Fashion","country":"Sweden","budget":1,"currency":"SEK"}' }];
+    await writeFile(filename, JSON.stringify(first));
+    const run = async () => JSON.parse(JSON.stringify((await runMain(["--responses", filename, demoText])).output)).run;
+    const original = await run();
+    const changed = [{ ...first[0], output: first[0]!.output.replace('"budget":1', '"budget":2') }];
+    await writeFile(filename, JSON.stringify(changed));
+    const modified = await run();
+    expect(original.input.sha256).toBe(modified.input.sha256);
+    expect(original.provider.responseSetSha256).toBe(fingerprintJson(first));
+    expect(modified.provider.responseSetSha256).toBe(fingerprintJson(changed));
+    expect(original.provider.responseSetSha256).not.toBe(modified.provider.responseSetSha256);
+  });
+
+  it("hashes parsed evaluation cases independently of formatting and key order", async () => {
+    const filename = join(directory, "cases.json");
+    const run = async () => JSON.parse(JSON.stringify((await runEvaluation(["--cases", filename])).output)).run;
+    await writeFile(filename, '[{"id":"blank","text":"","expected":{"ok":false,"code":"empty_input"}}]');
+    const original = await run();
+    await writeFile(filename, '[\n {"expected":{"code":"empty_input","ok":false},"text":"","id":"blank"}\n]');
+    const reordered = await run();
+    expect(original.input.sha256).toBe(reordered.input.sha256);
+    expect(original).toMatchObject({ operation: "evaluate", input: { kind: "evaluation-cases" } });
+    await writeFile(filename, '[{"id":"blank","text":"","expected":{"ok":false,"code":"invalid_output"}}]');
+    const changed = await run();
+    expect(changed.input.sha256).not.toBe(original.input.sha256);
+  });
+
+  it("records requested local model settings even when blank input prevents inference", async () => {
+    const result = await runMain(["--provider", "ollama", "--model", "fixture:latest", ""]);
+    expect(result.exitCode).toBe(1);
+    expect(result.output).toMatchObject({
+      ok: false, code: "empty_input", run: {
+        provider: { kind: "ollama", requestedModel: "fixture:latest", responseSetSha256: null,
+          generationSettings: ollamaGenerationSettings, systemPromptSha256: fingerprintText(ollamaSystemPrompt),
+          outputSchemaSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+        configuration: { timeoutMs: 60000 }
+      }
+    });
   });
 });

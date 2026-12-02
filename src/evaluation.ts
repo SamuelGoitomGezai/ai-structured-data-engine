@@ -1,10 +1,9 @@
-import { isDeepStrictEqual } from "node:util";
 import { runEngine, type EngineOptions, type EngineResult } from "./engine.js";
 import type { Extractor } from "./extractor.js";
-import type { StructuredData } from "./schema.js";
+import { structuredDataSchema, type StructuredData } from "./schema.js";
 import { summarizeReview, type ReviewSummary } from "./review.js";
 
-type ExpectedResult =
+export type ExpectedResult =
   | { ok: true; data: StructuredData }
   | { ok: false; code: Extract<EngineResult, { ok: false }>["code"] };
 
@@ -13,6 +12,30 @@ export type EvaluationCase = {
   text: string;
   expected: ExpectedResult;
 };
+
+export type EvaluationDifference = {
+  path: "ok" | "code" | `data.${keyof StructuredData}`;
+  expected: string | number | boolean;
+  actual: string | number | boolean;
+};
+
+export function compareResult(
+  expected: ExpectedResult,
+  actual: EngineResult,
+  raw = false
+): EvaluationDifference[] {
+  if (expected.ok && actual.ok) {
+    const data = raw ? actual.rawData ?? actual.data : actual.data;
+    return structuredDataSchema.keyof().options
+      .filter((field) => !Object.is(expected.data[field], data[field]))
+      .map((field) => ({ path: `data.${field}` as const, expected: expected.data[field], actual: data[field] }));
+  }
+  if (!expected.ok && !actual.ok) {
+    return expected.code === actual.code ? []
+      : [{ path: "code", expected: expected.code, actual: actual.code }];
+  }
+  return [{ path: "ok", expected: expected.ok, actual: actual.ok }];
+}
 
 export type EvaluationReport = {
   comparison: "raw" | "normalized-industry";
@@ -26,6 +49,8 @@ export type EvaluationReport = {
     id: string;
     passed: boolean;
     rawPassed: boolean;
+    differences: EvaluationDifference[];
+    rawDifferences: EvaluationDifference[];
     expected: ExpectedResult;
     actual: EngineResult;
   }[];
@@ -45,15 +70,12 @@ export async function evaluate(
   for (const example of cases) {
     const actual = await runEngine(example.text, extractor, options);
     const expected = example.expected;
-    const passed = expected.ok
-      ? actual.ok && isDeepStrictEqual(actual.data, expected.data)
-      : !actual.ok && actual.code === expected.code;
+    const differences = compareResult(expected, actual);
+    const rawDifferences = compareResult(expected, actual, true);
+    const passed = differences.length === 0;
+    const rawPassed = rawDifferences.length === 0;
 
-    const rawPassed = expected.ok
-      ? actual.ok && isDeepStrictEqual(actual.rawData ?? actual.data, expected.data)
-      : !actual.ok && actual.code === expected.code;
-
-    results.push({ id: example.id, passed, rawPassed, expected, actual });
+    results.push({ id: example.id, passed, rawPassed, differences, rawDifferences, expected, actual });
   }
 
   const passed = results.filter((result) => result.passed).length;

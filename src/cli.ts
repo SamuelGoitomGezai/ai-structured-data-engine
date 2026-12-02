@@ -13,10 +13,11 @@ import { demoText, MockExtractor } from "./mockExtractor.js";
 import { parseStructuredDataJson } from "./parseStructuredData.js";
 import { RecordedExtractor } from "./recordedExtractor.js";
 import { structuredDataSchema } from "./schema.js";
-import { diagnoseOllama, OllamaExtractor } from "./ollamaExtractor.js";
+import { diagnoseOllama, OllamaExtractor, ollamaGenerationSettings, ollamaSystemPrompt } from "./ollamaExtractor.js";
 import type { Extractor } from "./extractor.js";
 import { industryTaxonomy, normalizeIndustry } from "./industryNormalization.js";
 import { needsIndustryReview } from "./review.js";
+import { fingerprintJson, fingerprintText, startRun, type ProviderMetadata } from "./runMetadata.js";
 
 const mainHelp = `AI Structured Data Engine (offline by default)
 
@@ -70,7 +71,7 @@ type ProviderArgs = {
   "normalize-industry"?: boolean | undefined;
 };
 
-async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extractor; options: EngineOptions }> {
+async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extractor; options: EngineOptions; metadata: ProviderMetadata }> {
   const provider = values.provider ?? "mock";
   if (provider !== "mock" && provider !== "ollama") throw new Error("--provider must be mock or ollama");
   const timeout = values["timeout-ms"];
@@ -84,13 +85,27 @@ async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extracto
   if (provider === "ollama") {
     if (values.responses !== undefined) throw new Error("--responses cannot be combined with --provider ollama");
     if (!values.model) throw new Error("--provider ollama requires --model with an exact installed model name");
-    return { extractor: new OllamaExtractor(values.model), options };
+    return {
+      extractor: new OllamaExtractor(values.model), options,
+      metadata: {
+        kind: "ollama", requestedModel: values.model, responseSetSha256: null,
+        generationSettings: ollamaGenerationSettings,
+        systemPromptSha256: fingerprintText(ollamaSystemPrompt),
+        outputSchemaSha256: fingerprintJson(z.toJSONSchema(structuredDataSchema.nullable()))
+      }
+    };
   }
   if (values.model !== undefined) throw new Error("--model requires --provider ollama");
+  const responses = values.responses === undefined
+    ? examples.map(({ text, output }) => ({ text, output }))
+    : responsesSchema.parse(await readJsonFile(values.responses));
   return {
-    extractor: values.responses === undefined ? new MockExtractor()
-      : new RecordedExtractor(responsesSchema.parse(await readJsonFile(values.responses))),
-    options
+    extractor: values.responses === undefined ? new MockExtractor() : new RecordedExtractor(responses),
+    options,
+    metadata: {
+      kind: values.responses === undefined ? "mock" : "recorded",
+      requestedModel: null, responseSetSha256: fingerprintJson(responses)
+    }
   };
 }
 
@@ -151,29 +166,45 @@ export async function runMain(args: string[]): Promise<CommandResult> {
     output = examples.map(({ id, text }) => ({ id, text }));
   } else if (values["json-file"] !== undefined) {
     const rawOutput = await readTextFile(values["json-file"]);
+    const run = startRun({
+      operation: "validate-json", inputKind: "json-text", input: rawOutput,
+      provider: { kind: "validation-only", requestedModel: null, responseSetSha256: null },
+      timeoutMs: null, normalizeIndustry: values["normalize-industry"] === true,
+      failOnReview: values["fail-on-review"] === true
+    });
     const result = parseStructuredDataJson(rawOutput);
     if (result.ok && values["normalize-industry"]) {
       const normalized = { ok: true as const, ...normalizeIndustry(result.data), rawOutput };
-      output = normalized;
+      output = { ...normalized, run: run.finish() };
       reviewRequired = needsIndustryReview(normalized);
     } else {
-      output = result;
+      output = { ...result, run: run.finish() };
     }
     failed = !result.ok;
   } else {
-    const { extractor, options } = await loadProvider(values);
+    const { extractor, options, metadata } = await loadProvider(values);
     if (values.batch !== undefined) {
       const items = batchSchema.parse(await readJsonFile(values.batch));
+      const run = startRun({
+        operation: "batch", inputKind: "batch-requests", input: items, provider: metadata,
+        timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
+        failOnReview: values["fail-on-review"] === true
+      });
       const result = await runBatch(items, extractor, options);
-      output = result;
+      output = { ...result, run: run.finish() };
       failed = result.failed > 0;
       reviewRequired = (result.review.required ?? 0) > 0;
     } else {
       const text = values.file !== undefined ? await readTextFile(values.file)
         : values.stdin ? await readStdin()
         : positionals.length > 0 ? positionals.join(" ") : demoText;
+      const run = startRun({
+        operation: "extract", inputKind: "text", input: text, provider: metadata,
+        timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
+        failOnReview: values["fail-on-review"] === true
+      });
       const result = await runEngine(text, extractor, options);
-      output = result;
+      output = { ...result, run: run.finish() };
       failed = !result.ok;
       reviewRequired = options.normalizeIndustry === true && needsIndustryReview(result);
     }
@@ -201,10 +232,15 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
   }
   const cases = values.cases === undefined
     ? evaluationCases : casesSchema.parse(await readJsonFile(values.cases));
-  const { extractor, options } = await loadProvider(values);
+  const { extractor, options, metadata } = await loadProvider(values);
+  const run = startRun({
+    operation: "evaluate", inputKind: "evaluation-cases", input: cases, provider: metadata,
+    timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
+    failOnReview: values["fail-on-review"] === true
+  });
   const report = await evaluate(cases, extractor, options);
   return {
-    output: report, exitCode: report.failed > 0 ? 1
+    output: { ...report, run: run.finish() }, exitCode: report.failed > 0 ? 1
       : values["fail-on-review"] && (report.review.required ?? 0) > 0 ? 3 : 0,
     ...(values.output !== undefined ? { outputFile: values.output } : {})
   };

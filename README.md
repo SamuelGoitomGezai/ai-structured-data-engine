@@ -18,6 +18,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Valbar Ollama-adapter för en redan installerad lokal modell, samt diagnoskommando.
 - Valbar, spårbar branschnormalisering med separat redovisning av modellens råa resultat.
 - Granskningssammanfattning för batchar/utvärdering och en valbar statuskod för väntande branschgranskning.
+- Fältspecifika utvärderingsavvikelser och körningsmetadata med kontrollsummor för indata och konfiguration.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -30,7 +31,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **159 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **174 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -94,6 +95,32 @@ npm start -- --schema --output reports/structured-data.schema.json
 Rapporten skrivs även till standard output. `--output` kräver en ny fil i en befintlig katalog: befintliga filer skrivs aldrig över. Välj ett nytt namn för nästa körning. Det gäller även om resultatet underkänns; en felrapport kan sparas för felsökning. Katalogerna `reports/`, `outputs/` och `work/` är ignorerade av Git.
 
 JSON Schema skapas direkt från Zod-kontraktet och kan senare användas vid integration med en leverantör som stöder strukturerad output. Exporten aktiverar inget API. Efter ett leverantörssvar ska Zod-valideringen fortfarande köras.
+
+### Förstå en avvikelse
+
+Varje utvärderingsfall har `differences` för det valda jämförelseläget och `rawDifferences` för de råa, validerade värdena. En tom lista betyder att jämförelsen godkändes. En avvikelse visar sökväg, förväntat värde och faktiskt värde:
+
+```json
+{ "path": "data.country", "expected": "Sweden", "actual": "Norway" }
+```
+
+Fel status visas vid `ok`, fel felkod vid `code`. Förväntade fel jämförs på felkod, inte på felmeddelandets formulering. Med branschnormalisering kan `differences` vara tom medan `rawDifferences` visar exempelvis `Clothing` i stället för `Fashion`. Båda resultaten finns kvar i rapporten.
+
+### Jämföra två körningar
+
+Kommandona för extraktion, batch, JSON-validering och utvärdering lägger till objektet `run`, även vid underkända data och väntande granskning. Det innehåller rapportversion, operation, UTC-tider, uppmätt körtid och följande uppgifter:
+
+- `provider`: mock, inspelade svar, Ollama eller enbart validering. Ollama anger det **begärda** modellnamnet, genereringsinställningarna samt SHA-256 för systemprompten och genereringens JSON-schema. Mock och inspelade svar anger i stället svarsuppsättningens kontrollsumma.
+- `configuration`: tidsgräns, normaliseringsval, ordlisteversion när normalisering används och granskningsflaggan. Enbart JSON-validering har ingen tidsgräns för modellgenerering.
+- `input`: indatatyp, algoritmnamn och SHA-256. Körningsmetadata upprepar inte inmatningstexten eller filnamnet; själva rapportens resultat kan fortfarande innehålla känsliga uppgifter.
+
+`sha256-canonical-json-v1` sorterar objektnycklar och bevarar arrayordning. För batchar och utvärderingsfall beräknas kontrollsumman efter filvalideringen: mellanslag och nyckelordning i JSON-filen påverkar den inte. Ändrade referensvärden, ID:n eller ordningen på fall ger en annan kontrollsumma. Textindata och innehållet i `--json-file` behandlas däremot som exakta strängar, inklusive blanksteg, och JSON-kodas före kontrollsumman. Inspelade `output`-strängar bevaras också exakt.
+
+Jämför både indata, leverantör och inställningar när två rapporter jämförs. Kontrollsummorna är hjälp för felsökning, ingen signatur eller garanti för identiska modellsvar. Modellnamnet bevisar inte att generering skedde: tom indata kan stoppas före modellanropet. Modellvikternas version, Ollama-version och källkodens commit registreras ännu inte. Körtiden avser arbetet från att körningsmetadata skapats tills resultatet är klart, inklusive kontroller och eventuell modellförberedelse; filinläsning före körningen och rapportsparning efteråt ingår inte.
+
+Informationskommandona `--list`, `--schema`, `--taxonomy`, `--diagnose` och `--help` har ingen `run`. Biblioteksfunktionerna för motor, batch och utvärdering behåller sina egna resultatformat; körningsmetadata läggs till av kommandoradsverktyget.
+
+Verifiering av rapporterna: återspelningen av `industry-normalization-responses.json` mot de fem utökade fallen ger 3/5 rått och 5/5 med normalisering. Båda körningarna har samma indatakontrollsumma; normaliseringens inställning skiljer dem åt, och de två råa branschavvikelserna finns kvar. En ny riktig Qwen-körning gav dessutom `Restaurant`, statuskod 3 och komplett körningsmetadata efter att den lokala tjänsten startats. Ett föregående försök med avstängd tjänst gav `extraction_failed`, statuskod 1 och samma begärda modellkonfiguration. Det visar varför metadata om begärda inställningar måste läsas tillsammans med själva resultatet.
 
 ## Branschnormalisering med bevarat original
 

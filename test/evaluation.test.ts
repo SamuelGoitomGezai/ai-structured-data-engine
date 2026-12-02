@@ -28,7 +28,10 @@ describe("evaluate", () => {
     const report = await evaluate(cases, { extract: async () => "{broken" });
     expect(report).toMatchObject({ total: 2, passed: 1, failed: 1 });
     expect(report.results[0]).toMatchObject({ id: "broken-json", passed: true });
-    expect(report.results[1]).toMatchObject({ id: "wrong-error", passed: false });
+    expect(report.results[0]?.differences).toEqual([]);
+    expect(report.results[1]).toMatchObject({ id: "wrong-error", passed: false,
+      differences: [{ path: "code", expected: "extraction_failed", actual: "invalid_output" }]
+    });
   });
 
   it("rejects an empty evaluation rather than reporting a misleading success", async () => {
@@ -46,6 +49,8 @@ describe("evaluate", () => {
     expect(report).toMatchObject({ comparison: "normalized-industry", passed: 1, failed: 0, rawPassed: 0, rawFailed: 1 });
     expect(report.results[0]).toMatchObject({
       passed: true, rawPassed: false,
+      differences: [],
+      rawDifferences: [{ path: "data.industry", expected: "Fashion", actual: "Clothing" }],
       actual: { rawData: { industry: "Clothing" }, data: { industry: "Fashion" } }
     });
   });
@@ -55,6 +60,24 @@ describe("evaluate", () => {
       extract: async () => JSON.stringify({ industry: "clothing", country: "Norway", budget: 1, currency: "NOK" })
     }, { normalizeIndustry: true });
     expect(report).toMatchObject({ passed: 0, failed: 1, rawPassed: 0 });
+    expect(report.results[0]?.differences).toEqual([
+      { path: "data.country", expected: "Sweden", actual: "Norway" },
+      { path: "data.budget", expected: 50000, actual: 1 },
+      { path: "data.currency", expected: "SEK", actual: "NOK" }
+    ]);
+    expect(report.results[0]?.rawDifferences).toHaveLength(4);
+  });
+
+  it("explains unexpected success and unexpected failure with opposite ok values", async () => {
+    const report = await evaluate([
+      { id: "unexpected-success", text: "business", expected: { ok: false, code: "invalid_output" } },
+      { id: "unexpected-failure", text: "", expected }
+    ], { extract: async () => JSON.stringify(expected.data) });
+    expect(report.results.map(({ differences }) => differences)).toEqual([
+      [{ path: "ok", expected: false, actual: true }],
+      [{ path: "ok", expected: true, actual: false }]
+    ]);
+    expect(report).toMatchObject({ passed: 0, rawPassed: 0, failed: 2 });
   });
 
   it("does not turn a broad restaurant answer into the expected Cafe label", async () => {
