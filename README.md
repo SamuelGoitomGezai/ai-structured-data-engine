@@ -311,6 +311,8 @@ Körningen jämför modellens svar med referenserna. Ett svar kan ha `actual.ok:
 
 En separat lokal körning av båda fallen reproducerade felet: **1/2 godkända**, statuskod **1**. Båda fick `Bookstore`, `Denmark`, `0`, `DKK`; första fallet underkändes eftersom budgeten var obestämd, andra godkändes eftersom noll stod uttryckligen i texten. De två referensfallen och en återspelning av de transkriberade fälten har också validerats lokalt. Detta dokumenterar ett kvarstående modellfel; motorn har ännu ingen kontroll som bevisar att beloppet stöds av källtexten.
 
+Två förtydliganden av systeminstruktionen provades därefter mot samma oförändrade referenser. Det första förbjöd uttryckligen noll som platshållare för obestämd budget; det andra lade även till kontrasterande exempel för saknad respektive uttrycklig nollbudget med ett annat land och en annan bransch. Båda gav fortfarande **1/2 godkända** och samma felaktiga nollgissning. Kontrollsummorna för de provade instruktionerna var `2856aa7249039693d965c57b32e5ed6298476eb55f3f22b63064bb8efc97a83e` respektive `1a252ef70a3911d38f8d1d56c516949f583e8c97610de13f3f75a4e8fc15c88a`. Instruktionsändringarna återställdes efter mätningen eftersom ingen förbättring observerades. Det här är två riktade försök, inte belägg för att alla möjliga instruktionsändringar skulle misslyckas. Modellfelet kvarstår och ska inte döljas genom ändrade referenser eller ett förbud mot giltiga nollbudgetar.
+
 ### Läs och prova kontraktet
 
 Öppna `src/schema.ts` och ändra en regel i taget. Kör sedan testerna och förklara:
