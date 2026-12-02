@@ -13,6 +13,9 @@ describe("numeric budget evidence", () => {
     ["In 2026 I will start a business. Budget: 0 DKK.", 0],
     ["I can invest 80000 DKK.", 80000],
     ["Med 0 EUR i budget startar jag i Tyskland.", 0],
+    ["Budget: 100 EUR in budget.", 100],
+    ["I have 0.29 EUR in budget.", 0.29],
+    ["Budget: 000010,50 EUR.", 10.5],
     ["Country: Norway. Currency: NOK. Industry: Cafe. Budget: 120000.", 120000]
   ] as const)("accepts an explicit supported amount: %s", (text, amount) => {
     const result = checkBudgetEvidence(text, amount);
@@ -56,5 +59,17 @@ describe("numeric budget evidence", () => {
 
   it("allows repeated consistent budget statements", () => {
     expect(checkBudgetEvidence("Budget: 0 DKK. Budgeten är 0 DKK.", 0).status).toBe("supported");
+  });
+
+  it.each([
+    ["1e0 EUR in budget.", 0], ["1e3 EUR in budget.", 3],
+    ["0x10 EUR in budget.", 10], ["item0 EUR in budget.", 0],
+    ["10_000 EUR in budget.", 0], ["1/0 EUR in budget.", 0],
+    ["1*0 EUR in budget.", 0], ["1×0 EUR in budget.", 0],
+    ["- 100 EUR in budget.", 100], ["− 100 EUR in budget.", 100],
+    ["9007199254740990.99 EUR in budget.", 9007199254740991],
+    ["Budget: 9007199254740990.99 EUR.", 9007199254740991]
+  ] as const)("rejects partial numeric tokens and lossy decimals: %s", (text, budget) => {
+    expect(checkBudgetEvidence(text, budget)).toMatchObject({ status: "unsupported", evidence: [] });
   });
 });

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +31,15 @@ describe("file boundaries", () => {
   });
   it("rejects directories", async () => {
     await expect(readTextFile(directory)).rejects.toThrow("regular file");
+  });
+  it.skipIf(process.platform === "win32")("rejects a FIFO without waiting for a writer", () => {
+    const filename = join(directory, "input.pipe");
+    expect(spawnSync("mkfifo", [filename]).status).toBe(0);
+    const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
+      'import { readTextFile } from "./src/dataFiles.ts"; try { await readTextFile(process.argv[1]); process.exitCode = 1; } catch (error) { if (!error.message.includes("regular file")) throw error; }',
+      filename], { encoding: "utf8", timeout: 3000 });
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(0);
   });
   it("never overwrites an existing file", async () => {
     const filename = join(directory, "report.json");

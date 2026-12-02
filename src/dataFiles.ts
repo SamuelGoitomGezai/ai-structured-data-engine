@@ -1,4 +1,5 @@
 import { open, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
 import { z } from "zod";
 import { engineErrorCodes } from "./engine.js";
 import { structuredDataSchema } from "./schema.js";
@@ -35,7 +36,8 @@ export const responsesSchema = z.array(z.object({
 });
 
 export async function readTextFile(filename: string): Promise<string> {
-  const file = await open(filename, "r");
+  // Avoid blocking on a FIFO before stat can reject non-regular input files.
+  const file = await open(filename, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     if (!(await file.stat()).isFile()) throw new Error("Input must be a regular file");
     const buffer = Buffer.alloc(MAX_FILE_BYTES + 1);

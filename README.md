@@ -32,7 +32,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **225 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **241 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -316,7 +316,7 @@ Två förtydliganden av systeminstruktionen provades därefter mot samma oförä
 
 ### Kontrollera budgetens stöd i källtexten
 
-Efter Zod och före branschnormalisering kör motorn `budget-evidence-v1`. Kontrollen är obligatorisk för `OllamaExtractor`, även vid direkt biblioteksanvändning. Mock och inspelade svar behåller standardbeteendet; aktivera samma kontroll där med `--verify-budget` eller `EngineOptions.verifyBudgetEvidence: true`. `--json-file` har ingen källtext och avvisar flaggan.
+Efter Zod och före branschnormalisering kör motorn `budget-evidence-v2`. Kontrollen är obligatorisk för `OllamaExtractor`, även vid direkt biblioteksanvändning. Mock och inspelade svar behåller standardbeteendet; aktivera samma kontroll där med `--verify-budget` eller `EngineOptions.verifyBudgetEvidence: true`. `--json-file` har ingen källtext och avvisar flaggan.
 
 En lyckad kontroll ger `budgetEvidence.status: supported` samt numeriska textutdrag med `text`, `amount`, `start` och `end`. Positionerna är JavaScripts UTF-16-index i den ursprungliga inmatningstexten före trimning, med exklusivt slut. Hela det exakta modellsvar som kontrollerades bevaras i `rawOutput`. Saknad budget, olika budgetbelopp, annat belopp än modellens eller otolkbara format ger `invalid_output` med fel på `budget`. Underkända svar har inga godkända `data` och räknas inte som färdiga granskningsposter, men behåller `rawOutput` och kontrollens bedömning för felsökning.
 
@@ -335,6 +335,14 @@ npm run evaluate -- --cases examples/budget-evidence-cases.json --responses exam
 ```
 
 En ny riktig Qwen-körning gav **2/2** med automatisk budgetkontroll. Modellen producerade fortfarande noll i båda fallen; motorn stoppade svaret utan belägg och godkände det uttryckliga nollbeloppet. Förbättringen gäller alltså kedjans kontroll, inte att modellen har lärt sig rätt. Grundfallen gav **5/5**; de utökade fallen gav **3/5 före branschnormalisering och 5/5 efter**, med budgetkontrollen aktiv i båda lägena. Instruktion, modellinställningar och referenser ändrades inte för denna lösning.
+
+En senare genomgång hittade att version 1 kunde tolka en del av exempelvis `1e0 EUR in budget` som ett eget belopp, och att ett mycket stort decimalbelopp kunde avrundas vid konverteringen. Version 2 kräver en fullständig numerisk token även i omvända formuleringar och avvisar decimaler som inte överlever konverteringen tillbaka till samma decimaltext. Den räknar också exakt vilka budgetomnämnanden som stöder ett belopp, så att `Budget: 100 EUR in budget` inte felaktigt räknas som två skilda budgetar. Dessa fel har separata regressionstester.
+
+### Verifierad helhetskontroll
+
+Genomgången på macOS med Node.js 24.22.1 omfattade typkontroll, bygge, 241 automatiska tester, 29 separata kontroller av det byggda kommandoradsverktyget och formatvalidering av samtliga 11 datasetfiler. Kontrollerna täcker bland annat inmatningssätt, statuskoder, budgetkontroll, branschgranskning, felaktiga/stora filer, dubbla ID:n och rapportfiler som redan finns eller är symboliska länkar. Inläsningen använder nu icke-blockerande öppning så att en FIFO avvisas innan den hinner fastna i väntan på en skrivare. FIFO-testet gäller POSIX och hoppas över på Windows.
+
+Beroendekontrollen med `npm audit` rapporterade inga kända sårbarheter vid kontrolltillfället. En separat installation från `package-lock.json` med `npm ci --ignore-scripts` och en projektlokal npm-cache följdes av samma typkontroll, tester och bygge. Det verifierar de låsta beroendena i denna miljö; andra operativsystem och alla möjliga modelltexter är inte verifierade. Inga GitHub Actions-kontroller är konfigurerade ännu, så PR-verifieringen är lokalt utförd. Användarens ändring av övningsfilens budget till noll har bevarats.
 
 ### Läs och prova kontraktet
 

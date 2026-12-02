@@ -1,4 +1,4 @@
-export const budgetEvidenceVersion = "budget-evidence-v1";
+export const budgetEvidenceVersion = "budget-evidence-v2";
 
 export type BudgetEvidence = {
   version: typeof budgetEvidenceVersion;
@@ -19,13 +19,17 @@ function parseAmount(literal: string): number | undefined {
   if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(literal)) return;
   const normalized = literal.replace(/[ \u00a0\u202f]/g, "").replace(",", ".");
   const amount = Number(normalized);
-  if (!Number.isFinite(amount) || !Number.isSafeInteger(Number(normalized.split(".")[0]))) return;
+  const [integer = "", fraction] = normalized.split(".");
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(Number(integer))) return;
+  // Reject decimal text that cannot survive conversion to the numeric contract.
+  if (fraction !== undefined && amount.toFixed(fraction.length) !== `${BigInt(integer)}.${fraction}`) return;
   return amount;
 }
 
 /** Require numeric support in a budget statement; never equate absence with zero. */
 export function checkBudgetEvidence(text: string, claimedBudget: number): BudgetEvidence {
   const evidence: BudgetEvidence["evidence"] = [];
+  const matchedBudgetMentions = new Set<number>();
   let unsupported = false;
   for (const token of text.matchAll(/[+\-\u2212]?\d[\d., \u00a0\u202f]*/g)) {
     const start = token.index;
@@ -37,6 +41,11 @@ export function checkBudgetEvidence(text: string, claimedBudget: number): Budget
     const leading = prefix.exec(before);
     const trailing = suffix.exec(after);
     if (!leading && !trailing) continue;
+
+    // An inverse statement must not turn a suffix of 1e0, 0x10 or item0 into money.
+    const previous = before.at(-1);
+    const invalidStart = (previous !== undefined && !/^[\s:=([{\x22'$€£]$/u.test(previous))
+      || /[+\-\u2212\u2013\u2014]\s*$/.test(before);
 
     const anchor = leading ? start - leading[0].length : start;
     const priorClause = text.slice(0, anchor).split(/[.!?;\n]/).at(-1) ?? "";
@@ -51,17 +60,26 @@ export function checkBudgetEvidence(text: string, claimedBudget: number): Budget
       || /^,\s*[+\-\u2212\d]/.test(continuation)
       || /^\s*(?:[+\-\u2212\u2013\u2014/%\d]|(?:to|or|till|eller|million|millioner|miljon|miljoner|thousand|tusen|k|m)\b)/i.test(tail);
     const amount = parseAmount(literal);
-    if (amount === undefined || negated.test(priorClause) || uncertain.test(followingClause) || invalidTail) {
+    if (amount === undefined || invalidStart || negated.test(priorClause) || uncertain.test(followingClause) || invalidTail) {
       unsupported = true;
       continue;
     }
     evidence.push({ text: text.slice(start, end), start, end, amount });
+    for (const [part, offset] of [
+      [leading?.[0] ?? "", leading ? start - leading[0].length : start],
+      [trailing?.[0] ?? "", end]
+    ] as const) {
+      for (const mention of part.matchAll(/\bbudget(?:en)?\b/gi)) {
+        matchedBudgetMentions.add(offset + mention.index);
+      }
+    }
   }
 
   const values = new Set(evidence.map(({ amount }) => amount));
-  const budgetMentions = [...text.matchAll(/\bbudget(?:en)?\b/gi)].length;
+  const unmatchedBudgetMention = [...text.matchAll(/\bbudget(?:en)?\b/gi)]
+    .some((mention) => !matchedBudgetMentions.has(mention.index));
   const status: BudgetEvidence["status"] = values.size > 1 ? "ambiguous"
-    : unsupported || (evidence.length > 0 && budgetMentions > evidence.length) ? "unsupported"
+    : unsupported || (evidence.length > 0 && unmatchedBudgetMention) ? "unsupported"
     : evidence.length === 0 ? "missing"
     : !values.has(claimedBudget) ? "mismatch" : "supported";
   return { version: budgetEvidenceVersion, status, claimedBudget, evidence };
