@@ -297,6 +297,22 @@ Förväntad sammanfattning är `total: 5`, `passed: 5`, `failed: 0`. Detta visar
 
 ## Första kunskapsövningen
 
+### Saknad budget är inte nollbudget
+
+Under den praktiska övningen gav Qwen2.5 1.5B `Bookstore`, `Denmark`, `80000` och `DKK` för bokhandelstexten med angiven budget. När användaren sedan körde texten `Jag vill öppna en bokhandel i Danmark. Valutan är DKK, men budgeten är inte bestämd.` visade terminalresultatet i stället `ok: true` och `budget: 0`. Beloppet saknar stöd i indata. Detta är ett observerat kvalitetsfel som Zod inte fångar: noll är ett giltigt budgetvärde, men betyder inte att budgeten saknas. Observationen kommer från användarens terminalbilder; det exakta råsvaret sparades inte i den körningen.
+
+`examples/budget-evidence-cases.json` har två separata referensfall: obestämd budget ska avvisas, uttrycklig nollbudget ska godkännas. Behåll `.nonnegative()` i schemat. Att förbjuda noll med `.positive()` skulle också avvisa giltiga nollbudgetar och löser inte problemet med påhittade värden.
+
+```bash
+npm run evaluate -- --provider ollama --model qwen2.5:1.5b --cases examples/budget-evidence-cases.json
+```
+
+Körningen jämför modellens svar med referenserna. Ett svar kan ha `actual.ok: true` men ändå `passed: false`: formen godkändes, innehållet uppfyllde inte förväntningen. Om modellen upprepar den observerade nollgissningen visar första fallet `differences: [{ "path": "ok", "expected": false, "actual": true }]` och kommandot får statuskod 1. Det betyder att utvärderingen har upptäckt felet. Resultatet kan variera mellan körningar; dessa två fall är en riktad kontroll och ingen allmän garanti för faktakorrekthet. Ingen ändring av modellprompt eller kontroll av beloppens stöd i källtexten införs i denna övning.
+
+En separat lokal körning av båda fallen reproducerade felet: **1/2 godkända**, statuskod **1**. Båda fick `Bookstore`, `Denmark`, `0`, `DKK`; första fallet underkändes eftersom budgeten var obestämd, andra godkändes eftersom noll stod uttryckligen i texten. De två referensfallen och en återspelning av de transkriberade fälten har också validerats lokalt. Detta dokumenterar ett kvarstående modellfel; motorn har ännu ingen kontroll som bevisar att beloppet stöds av källtexten.
+
+### Läs och prova kontraktet
+
 Öppna `src/schema.ts` och ändra en regel i taget. Kör sedan testerna och förklara:
 
 1. Varför är `budget` ett nummer och inte en text?
