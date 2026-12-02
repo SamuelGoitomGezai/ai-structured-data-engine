@@ -38,6 +38,7 @@ Options:
   --model NAME      Exact installed local Ollama model name
   --timeout-ms N    Per-request deadline, 1..60000 (default 5000; Ollama 60000)
   --normalize-industry  Apply learning-v1 aliases and preserve raw data in the result
+  --verify-budget   Require numeric budget evidence (always enabled for Ollama)
   --fail-on-review  Exit 3 if valid data needs industry review (requires normalization)
   --output FILE     Save JSON to a NEW file (never overwrites)
   --help            Show help
@@ -55,6 +56,7 @@ npm run evaluate -- --provider ollama --model INSTALLED_MODEL --cases examples/l
 Defaults to five built-in cases. Reports compare expected and actual data.
 --provider, --model and --timeout-ms work as in the main command.
 --normalize-industry compares canonical industry labels and also reports raw accuracy.
+--verify-budget checks numeric budget evidence; always enabled for Ollama.
 --fail-on-review exits 3 if industry mapping needs review; requires --normalize-industry.
 Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error, 3 review needed.`;
 
@@ -62,13 +64,15 @@ type CommandResult = { output: unknown; exitCode: number; outputFile?: string; h
 
 const providerFlags = {
   provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" },
-  "normalize-industry": { type: "boolean" }, "fail-on-review": { type: "boolean" }
+  "normalize-industry": { type: "boolean" }, "fail-on-review": { type: "boolean" },
+  "verify-budget": { type: "boolean" }
 } as const;
 
 type ProviderArgs = {
   provider?: string | undefined; model?: string | undefined;
   "timeout-ms"?: string | undefined; responses?: string | undefined;
   "normalize-industry"?: boolean | undefined;
+  "verify-budget"?: boolean | undefined;
 };
 
 async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extractor; options: EngineOptions; metadata: ProviderMetadata }> {
@@ -80,7 +84,8 @@ async function loadProvider(values: ProviderArgs): Promise<{ extractor: Extracto
   }
   const options = {
     timeoutMs: timeout === undefined ? (provider === "ollama" ? 60000 : 5000) : Number(timeout),
-    normalizeIndustry: values["normalize-industry"] === true
+    normalizeIndustry: values["normalize-industry"] === true,
+    verifyBudgetEvidence: provider === "ollama" || values["verify-budget"] === true
   };
   if (provider === "ollama") {
     if (values.responses !== undefined) throw new Error("--responses cannot be combined with --provider ollama");
@@ -150,6 +155,9 @@ export async function runMain(args: string[]): Promise<CommandResult> {
   if (values["normalize-industry"] && (values.list || values.schema || values.diagnose || values.taxonomy)) {
     throw new Error("--normalize-industry requires text input, --batch or --json-file");
   }
+  if (values["verify-budget"] && (values.list || values.schema || values.diagnose || values.taxonomy || values["json-file"] !== undefined)) {
+    throw new Error("--verify-budget requires source text input or --batch");
+  }
 
   let output: unknown;
   let failed = false;
@@ -188,7 +196,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       const run = startRun({
         operation: "batch", inputKind: "batch-requests", input: items, provider: metadata,
         timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
-        failOnReview: values["fail-on-review"] === true
+        failOnReview: values["fail-on-review"] === true, verifyBudgetEvidence: options.verifyBudgetEvidence === true
       });
       const result = await runBatch(items, extractor, options);
       output = { ...result, run: run.finish() };
@@ -201,7 +209,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       const run = startRun({
         operation: "extract", inputKind: "text", input: text, provider: metadata,
         timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
-        failOnReview: values["fail-on-review"] === true
+        failOnReview: values["fail-on-review"] === true, verifyBudgetEvidence: options.verifyBudgetEvidence === true
       });
       const result = await runEngine(text, extractor, options);
       output = { ...result, run: run.finish() };
@@ -236,7 +244,7 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
   const run = startRun({
     operation: "evaluate", inputKind: "evaluation-cases", input: cases, provider: metadata,
     timeoutMs: options.timeoutMs ?? 5000, normalizeIndustry: options.normalizeIndustry === true,
-    failOnReview: values["fail-on-review"] === true
+    failOnReview: values["fail-on-review"] === true, verifyBudgetEvidence: options.verifyBudgetEvidence === true
   });
   const report = await evaluate(cases, extractor, options);
   return {

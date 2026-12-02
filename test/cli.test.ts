@@ -306,8 +306,40 @@ describe("CLI integration", () => {
         provider: { kind: "ollama", requestedModel: "fixture:latest", responseSetSha256: null,
           generationSettings: ollamaGenerationSettings, systemPromptSha256: fingerprintText(ollamaSystemPrompt),
           outputSchemaSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
-        configuration: { timeoutMs: 60000 }
+        configuration: { timeoutMs: 60000, verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v1" }
       }
     });
   });
+
+  it("verifies budget evidence offline using the same two learning cases", async () => {
+    const args = ["--cases", "examples/budget-evidence-cases.json", "--responses", "examples/budget-evidence-responses.json"];
+    const before = cli(args, undefined, "src/evaluate.ts");
+    expect(before.status).toBe(1);
+    const after = cli([...args, "--verify-budget"], undefined, "src/evaluate.ts");
+    expect(after.status).toBe(0);
+    expect(JSON.parse(after.stdout)).toMatchObject({ passed: 2, failed: 0,
+      run: { configuration: { verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v1" } }
+    });
+  });
+
+  it("retains every batch row and rejects unsupported budgets before industry review", async () => {
+    const filename = join(directory, "budget-batch.json");
+    const cases = JSON.parse(await readFile("examples/budget-evidence-cases.json", "utf8"));
+    await writeFile(filename, JSON.stringify(cases.map(({ id, text }: { id: string; text: string }) => ({ id, text }))));
+    const result = cli(["--batch", filename, "--responses", "examples/budget-evidence-responses.json",
+      "--verify-budget", "--normalize-industry", "--fail-on-review"]);
+    expect(result.status).toBe(1);
+    const report = JSON.parse(result.stdout);
+    expect(report).toMatchObject({ total: 2, succeeded: 1, failed: 1, review: { ready: 1, required: 0 } });
+    expect(report.results[0].result).toMatchObject({ ok: false, code: "invalid_output", budgetEvidence: { status: "missing" } });
+    expect(report.results[1].result).toMatchObject({ ok: true, data: { budget: 0 }, budgetEvidence: { status: "supported" } });
+  });
+
+  it.each(["--json-file", "--schema", "--list", "--taxonomy", "--diagnose"])(
+    "rejects a budget evidence check without source text in %s mode", (mode) => {
+      const result = cli([mode, ...(mode === "--json-file" ? ["examples/response.json"] : []), "--verify-budget"]);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stderr).message).toContain("requires source text");
+    }
+  );
 });

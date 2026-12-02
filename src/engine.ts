@@ -5,6 +5,7 @@ import {
 } from "./parseStructuredData.js";
 import type { StructuredData } from "./schema.js";
 import { normalizeIndustry, type IndustryNormalization } from "./industryNormalization.js";
+import { checkBudgetEvidence, type BudgetEvidence } from "./budgetEvidence.js";
 
 export const engineErrorCodes = [
   "empty_input", "input_too_large", "extraction_failed", "extraction_timeout",
@@ -13,14 +14,16 @@ export const engineErrorCodes = [
 
 export const MAX_INPUT_CHARS = 10_000;
 export const MAX_OUTPUT_CHARS = 100_000;
-export type EngineOptions = { timeoutMs?: number; normalizeIndustry?: boolean };
+export type EngineOptions = { timeoutMs?: number; normalizeIndustry?: boolean; verifyBudgetEvidence?: boolean };
 
 export type EngineResult =
-  | { ok: true; data: StructuredData; rawData?: StructuredData; rawOutput?: string; normalization?: IndustryNormalization }
+  | { ok: true; data: StructuredData; rawData?: StructuredData; rawOutput?: string; normalization?: IndustryNormalization; budgetEvidence?: BudgetEvidence }
   | {
       ok: false;
       code: typeof engineErrorCodes[number];
       errors: ValidationIssue[];
+      budgetEvidence?: BudgetEvidence;
+      rawOutput?: string;
     };
 
 /** Text -> provider -> JSON parsing -> runtime validation -> typed data. */
@@ -92,6 +95,16 @@ export async function runEngine(
     return { ok: false, code: "invalid_output", errors: result.errors };
   }
 
+  const budgetEvidence = options.verifyBudgetEvidence || extractor.requiresBudgetEvidence
+    ? checkBudgetEvidence(text, result.data.budget) : undefined;
+  if (budgetEvidence && budgetEvidence.status !== "supported") {
+    return {
+      ok: false, code: "invalid_output", rawOutput: output, budgetEvidence,
+      errors: [{ path: "budget", message: "Budget is not supported by an unambiguous numeric budget statement in the input text" }]
+    };
+  }
+
+  const verified = budgetEvidence ? { budgetEvidence, rawOutput: output } : {};
   return options.normalizeIndustry
-    ? { ok: true, ...normalizeIndustry(result.data), rawOutput: output } : result;
+    ? { ok: true, ...normalizeIndustry(result.data), rawOutput: output, ...verified } : { ...result, ...verified };
 }

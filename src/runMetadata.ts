@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { industryTaxonomy } from "./industryNormalization.js";
+import { budgetEvidenceVersion } from "./budgetEvidence.js";
 
 /** Stable JSON for fingerprints: sort object keys, preserve array order and values. */
 function canonicalJson(value: unknown, seen = new Set<object>()): string {
@@ -48,6 +49,7 @@ export type RunContext = {
   timeoutMs: number | null;
   normalizeIndustry: boolean;
   failOnReview: boolean;
+  verifyBudgetEvidence?: boolean;
 };
 
 export function startRun(context: RunContext) {
@@ -59,7 +61,9 @@ export function startRun(context: RunContext) {
     timeoutMs: context.timeoutMs,
     normalizeIndustry: context.normalizeIndustry,
     taxonomyVersion: context.normalizeIndustry ? industryTaxonomy.version : null,
-    failOnReview: context.failOnReview
+    failOnReview: context.failOnReview,
+    verifyBudgetEvidence: context.verifyBudgetEvidence === true,
+    budgetEvidenceVersion: context.verifyBudgetEvidence ? budgetEvidenceVersion : null
   };
   const input = {
     kind: context.inputKind,

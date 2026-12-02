@@ -89,6 +89,7 @@ export async function diagnoseOllama(fetcher: Fetch = globalThis.fetch) {
 
 /** Only talks to the fixed loopback endpoint; no keys, cloud fallback or model pulls. */
 export class OllamaExtractor implements Extractor {
+  readonly requiresBudgetEvidence = true;
   constructor(private readonly model: string, private readonly fetcher: Fetch = globalThis.fetch) {
     if (model.length > 200 || !/^[a-zA-Z0-9][a-zA-Z0-9._/-]*(?::[a-zA-Z0-9][a-zA-Z0-9._-]*)?$/.test(model) || /cloud/i.test(model)) {
       throw new Error("Choose an exact installed local model name; cloud models are not supported");

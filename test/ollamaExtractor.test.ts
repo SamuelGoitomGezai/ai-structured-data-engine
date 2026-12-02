@@ -47,6 +47,13 @@ describe("OllamaExtractor", () => {
     }
   );
 
+  it("blocks a schema-valid invented zero through the real adapter's required evidence policy", async () => {
+    const { extractor } = provider(JSON.stringify({ industry: "Bookstore", country: "Denmark", budget: 0, currency: "DKK" }));
+    await expect(runEngine("Bookstore in Denmark. Currency: DKK. Budget is undecided.", extractor)).resolves.toMatchObject({
+      ok: false, code: "invalid_output", budgetEvidence: { status: "missing" }
+    });
+  });
+
   it.each([
     { ...local, remote_host: "https://ollama.com" },
     { ...local, remote_model: "remote-model" },

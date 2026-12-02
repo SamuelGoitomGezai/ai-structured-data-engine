@@ -19,6 +19,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Valbar, spårbar branschnormalisering med separat redovisning av modellens råa resultat.
 - Granskningssammanfattning för batchar/utvärdering och en valbar statuskod för väntande branschgranskning.
 - Fältspecifika utvärderingsavvikelser och körningsmetadata med kontrollsummor för indata och konfiguration.
+- Automatisk kontroll av budgetens numeriska stöd i texten vid Ollama-extraktion, med textutdrag och regelversion.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -31,7 +32,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **174 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **225 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -111,7 +112,7 @@ Fel status visas vid `ok`, fel felkod vid `code`. Förväntade fel jämförs på
 Kommandona för extraktion, batch, JSON-validering och utvärdering lägger till objektet `run`, även vid underkända data och väntande granskning. Det innehåller rapportversion, operation, UTC-tider, uppmätt körtid och följande uppgifter:
 
 - `provider`: mock, inspelade svar, Ollama eller enbart validering. Ollama anger det **begärda** modellnamnet, genereringsinställningarna samt SHA-256 för systemprompten och genereringens JSON-schema. Mock och inspelade svar anger i stället svarsuppsättningens kontrollsumma.
-- `configuration`: tidsgräns, normaliseringsval, ordlisteversion när normalisering används och granskningsflaggan. Enbart JSON-validering har ingen tidsgräns för modellgenerering.
+- `configuration`: tidsgräns, normaliseringsval, ordlisteversion när normalisering används och granskningsflaggan. `verifyBudgetEvidence` visar om budgetkontrollen är aktiverad och `budgetEvidenceVersion` anger då regelversionen. Enbart JSON-validering har ingen tidsgräns för modellgenerering och ingen källtextkontroll.
 - `input`: indatatyp, algoritmnamn och SHA-256. Körningsmetadata upprepar inte inmatningstexten eller filnamnet; själva rapportens resultat kan fortfarande innehålla känsliga uppgifter.
 
 `sha256-canonical-json-v1` sorterar objektnycklar och bevarar arrayordning. För batchar och utvärderingsfall beräknas kontrollsumman efter filvalideringen: mellanslag och nyckelordning i JSON-filen påverkar den inte. Ändrade referensvärden, ID:n eller ordningen på fall ger en annan kontrollsumma. Textindata och innehållet i `--json-file` behandlas däremot som exakta strängar, inklusive blanksteg, och JSON-kodas före kontrollsumman. Inspelade `output`-strängar bevaras också exakt.
@@ -156,7 +157,7 @@ Ett lyckat normaliserat resultat innehåller:
 
 `normalization.reviewRequired` är `true` när etiketten inte finns i ordlistan. Detta är en signal att granska branschmappningen. `false` betyder endast att en känd regel matchade; det är ingen garanti för att modellens bransch, land eller övriga fakta är rätt. Ett omappat men schema-giltigt svar har fortfarande `ok: true` och normalt statuskod 0. Använd `--fail-on-review` för statuskod 3 i detta fall. Normalisering räddar aldrig ogiltig JSON eller saknade fakta.
 
-Utvärderingen anger `comparison: raw` eller `normalized-industry`. `passed`/`failed` avser det valda läget, medan `rawPassed`/`rawFailed` alltid jämför de råa, validerade värdena med samma referens. Varje fall visar också sin råa träff. Land, budget och valuta jämförs fortfarande exakt och ändras aldrig av normaliseringen.
+Utvärderingen anger `comparison: raw` eller `normalized-industry`. `passed`/`failed` avser det valda läget, medan `rawPassed`/`rawFailed` jämför motorns resultat före branschnormalisering med samma referens. Budgetkontrollen, när den är aktiverad, sker före båda jämförelserna. Därför mäter dessa räknare hela den kontrollerade kedjan, inte enbart modellens förmåga. Vid underkänd budgetkontroll finns modellens ursprungliga gissning kvar i `rawOutput`. Varje fall visar också sin råa träff. Land, budget och valuta jämförs fortfarande exakt och ändras aldrig av normaliseringen.
 
 Vid den senaste riktiga körningen av de fem utökade fallen var råresultatet **4/5** och resultatet efter normalisering **5/5** för samma modellsvar. Modellens råa resultat har varierat mellan körningar. Det är en observerad förbättring genom deklarerade projektregler, inte bevis för bättre modellförmåga eller generell kvalitet. Referensvärdena och modellprompten ändrades inte i detta steg.
 
@@ -307,11 +308,33 @@ Under den praktiska övningen gav Qwen2.5 1.5B `Bookstore`, `Denmark`, `80000` o
 npm run evaluate -- --provider ollama --model qwen2.5:1.5b --cases examples/budget-evidence-cases.json
 ```
 
-Körningen jämför modellens svar med referenserna. Ett svar kan ha `actual.ok: true` men ändå `passed: false`: formen godkändes, innehållet uppfyllde inte förväntningen. Om modellen upprepar den observerade nollgissningen visar första fallet `differences: [{ "path": "ok", "expected": false, "actual": true }]` och kommandot får statuskod 1. Det betyder att utvärderingen har upptäckt felet. Resultatet kan variera mellan körningar; dessa två fall är en riktad kontroll och ingen allmän garanti för faktakorrekthet. Ingen ändring av modellprompt eller kontroll av beloppens stöd i källtexten införs i denna övning.
+Körningen jämför kedjans resultat med referenserna. Ett svar kan ha `actual.ok: true` men ändå `passed: false`: formen godkändes, innehållet uppfyllde inte förväntningen. Före införandet av budgetkontrollen visade den observerade nollgissningen i första fallet `differences: [{ "path": "ok", "expected": false, "actual": true }]` och statuskod 1. Resultatet kan variera mellan körningar; dessa två fall är en riktad kontroll och ingen allmän garanti för faktakorrekthet.
 
-En separat lokal körning av båda fallen reproducerade felet: **1/2 godkända**, statuskod **1**. Båda fick `Bookstore`, `Denmark`, `0`, `DKK`; första fallet underkändes eftersom budgeten var obestämd, andra godkändes eftersom noll stod uttryckligen i texten. De två referensfallen och en återspelning av de transkriberade fälten har också validerats lokalt. Detta dokumenterar ett kvarstående modellfel; motorn har ännu ingen kontroll som bevisar att beloppet stöds av källtexten.
+En separat lokal körning före budgetkontrollen reproducerade felet: **1/2 godkända**, statuskod **1**. Båda fick `Bookstore`, `Denmark`, `0`, `DKK`; första fallet underkändes eftersom budgeten var obestämd, andra godkändes eftersom noll stod uttryckligen i texten. De två referensfallen och en återspelning av de transkriberade fälten har också validerats lokalt. Detta dokumenterade modellfelet som ligger bakom den nya kontrollen nedan.
 
 Två förtydliganden av systeminstruktionen provades därefter mot samma oförändrade referenser. Det första förbjöd uttryckligen noll som platshållare för obestämd budget; det andra lade även till kontrasterande exempel för saknad respektive uttrycklig nollbudget med ett annat land och en annan bransch. Båda gav fortfarande **1/2 godkända** och samma felaktiga nollgissning. Kontrollsummorna för de provade instruktionerna var `2856aa7249039693d965c57b32e5ed6298476eb55f3f22b63064bb8efc97a83e` respektive `1a252ef70a3911d38f8d1d56c516949f583e8c97610de13f3f75a4e8fc15c88a`. Instruktionsändringarna återställdes efter mätningen eftersom ingen förbättring observerades. Det här är två riktade försök, inte belägg för att alla möjliga instruktionsändringar skulle misslyckas. Modellfelet kvarstår och ska inte döljas genom ändrade referenser eller ett förbud mot giltiga nollbudgetar.
+
+### Kontrollera budgetens stöd i källtexten
+
+Efter Zod och före branschnormalisering kör motorn `budget-evidence-v1`. Kontrollen är obligatorisk för `OllamaExtractor`, även vid direkt biblioteksanvändning. Mock och inspelade svar behåller standardbeteendet; aktivera samma kontroll där med `--verify-budget` eller `EngineOptions.verifyBudgetEvidence: true`. `--json-file` har ingen källtext och avvisar flaggan.
+
+En lyckad kontroll ger `budgetEvidence.status: supported` samt numeriska textutdrag med `text`, `amount`, `start` och `end`. Positionerna är JavaScripts UTF-16-index i den ursprungliga inmatningstexten före trimning, med exklusivt slut. Hela det exakta modellsvar som kontrollerades bevaras i `rawOutput`. Saknad budget, olika budgetbelopp, annat belopp än modellens eller otolkbara format ger `invalid_output` med fel på `budget`. Underkända svar har inga godkända `data` och räknas inte som färdiga granskningsposter, men behåller `rawOutput` och kontrollens bedömning för felsökning.
+
+Reglerna känner igen begränsade svenska och engelska formuleringar, exempelvis `budget: 50000`, `budgeten är 0 DKK`, `budget på 50 000 kr`, `0 EUR i budget` och `I can invest 80000 DKK`. Heltal, mellanslagsgrupper med tre siffror och decimaler med en eller två siffror efter punkt/komma stöds. Efter beloppet krävs en stödd valutabeteckning, meningsgräns eller den stödda formen `i/in budget`; fria fortsättningar kan avvisas. `1,000` och `1.000` avvisas som tvetydiga talformat. Bland annat negativa belopp, exponenter, procent, intervall, multiplikatorer och för stora heltal avvisas. Budget skriven med bokstäver, exempelvis `noll kronor`, stöds ännu inte.
+
+Detta är en konservativ syntaxkontroll som kan avvisa giltiga formuleringar. Den bevisar inte hela meningens betydelse: historik, villkor, korrigeringar och komplicerade negationer kan fortfarande misstolkas. Den verifierar inte att valuta, bransch eller land är korrekt, och är inget fullständigt skydd mot promptinjektion. Textutdraget visar vad regeln matchade, inte att samtliga fakta är verifierade.
+
+Jämför samma inspelade modellsvar med och utan kontrollen, helt utan en modelltjänst:
+
+```bash
+# Återger det tidigare felet: 1/2 godkända och statuskod 1.
+npm run evaluate -- --cases examples/budget-evidence-cases.json --responses examples/budget-evidence-responses.json
+
+# Stoppar nollgissningen men godkänner uttrycklig nollbudget: 2/2 och statuskod 0.
+npm run evaluate -- --cases examples/budget-evidence-cases.json --responses examples/budget-evidence-responses.json --verify-budget
+```
+
+En ny riktig Qwen-körning gav **2/2** med automatisk budgetkontroll. Modellen producerade fortfarande noll i båda fallen; motorn stoppade svaret utan belägg och godkände det uttryckliga nollbeloppet. Förbättringen gäller alltså kedjans kontroll, inte att modellen har lärt sig rätt. Grundfallen gav **5/5**; de utökade fallen gav **3/5 före branschnormalisering och 5/5 efter**, med budgetkontrollen aktiv i båda lägena. Instruktion, modellinställningar och referenser ändrades inte för denna lösning.
 
 ### Läs och prova kontraktet
 

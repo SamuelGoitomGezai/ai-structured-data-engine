@@ -119,6 +119,38 @@ describe("runEngine", () => {
     expect(result).not.toHaveProperty("normalization");
   });
 
+  it("rejects an invented zero after schema validation and preserves the provider response", async () => {
+    const rawOutput = ' {"industry":"Bookstore","country":"Denmark","budget":0,"currency":"DKK"}\n';
+    const text = "Jag vill öppna en bokhandel i Danmark. Valutan är DKK, men budgeten är inte bestämd.";
+    const result = await runEngine(text, { extract: async () => rawOutput }, {
+      verifyBudgetEvidence: true, normalizeIndustry: true
+    });
+    expect(result).toMatchObject({
+      ok: false, code: "invalid_output", rawOutput,
+      errors: [{ path: "budget", message: expect.stringContaining("not supported") }],
+      budgetEvidence: { status: "missing", claimedBudget: 0, evidence: [] }
+    });
+    expect(result).not.toHaveProperty("data");
+    expect(result).not.toHaveProperty("normalization");
+  });
+
+  it("accepts and quotes an explicitly stated zero without changing the amount", async () => {
+    const output = JSON.stringify({ industry: "Bookstore", country: "Denmark", budget: 0, currency: "DKK" });
+    const text = "  📚 Bokhandel i Danmark. Budgeten är 0 DKK.\n";
+    const result = await runEngine(text, { extract: async () => output }, { verifyBudgetEvidence: true });
+    expect(result).toMatchObject({ ok: true, data: { budget: 0 }, rawOutput: output,
+      budgetEvidence: { status: "supported", evidence: [{ text: "0", amount: 0 }] }
+    });
+    if (result.ok) expect(result.budgetEvidence?.evidence[0]?.start).toBe(text.indexOf("0"));
+  });
+
+  it("honors a provider requirement even when the caller sets the optional flag false", async () => {
+    const result = await runEngine("No amount given", {
+      requiresBudgetEvidence: true, extract: async () => demoOutput
+    }, { verifyBudgetEvidence: false });
+    expect(result).toMatchObject({ ok: false, code: "invalid_output", budgetEvidence: { status: "missing" } });
+  });
+
   it("rejects oversized output before JSON parsing", async () => {
     const result = await runEngine(demoText, {
       extract: async () => "x".repeat(MAX_OUTPUT_CHARS + 1)
