@@ -1,0 +1,5 @@
+[
+  { "id": "known", "text": "Known cafe response.", "expected": { "ok": true, "data": { "industry": "Cafe", "country": "Norway", "budget": 120000, "currency": "NOK" } } },
+  { "id": "alias", "text": "Known clothing alias.", "expected": { "ok": true, "data": { "industry": "Fashion", "country": "Sweden", "budget": 50000, "currency": "SEK" } } },
+  { "id": "review", "text": "Unmapped restaurant response.", "expected": { "ok": true, "data": { "industry": "restaurant", "country": "Norway", "budget": 120000, "currency": "NOK" } } }
+]

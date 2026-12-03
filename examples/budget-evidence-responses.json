@@ -1,0 +1,10 @@
+[
+  {
+    "text": "Jag vill öppna en bokhandel i Danmark. Valutan är DKK, men budgeten är inte bestämd.",
+    "output": "{\"industry\":\"Bookstore\",\"country\":\"Denmark\",\"budget\":0,\"currency\":\"DKK\"}"
+  },
+  {
+    "text": "Jag vill öppna en bokhandel i Danmark. Budgeten är 0 DKK.",
+    "output": "{\"industry\":\"Bookstore\",\"country\":\"Denmark\",\"budget\":0,\"currency\":\"DKK\"}"
+  }
+]

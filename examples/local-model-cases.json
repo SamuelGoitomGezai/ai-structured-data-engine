@@ -1,0 +1,27 @@
+[
+  {
+    "id": "fashion-reworded",
+    "text": "My industry is Fashion. I am starting in Sweden. My budget is 50000 SEK.",
+    "expected": { "ok": true, "data": { "industry": "Fashion", "country": "Sweden", "budget": 50000, "currency": "SEK" } }
+  },
+  {
+    "id": "cafe-reworded",
+    "text": "Country: Norway. Currency: NOK. Industry: Cafe. Budget: 120000.",
+    "expected": { "ok": true, "data": { "industry": "Cafe", "country": "Norway", "budget": 120000, "currency": "NOK" } }
+  },
+  {
+    "id": "bookstore-new",
+    "text": "I want to open a Bookstore in Denmark. I can invest 80000 DKK.",
+    "expected": { "ok": true, "data": { "industry": "Bookstore", "country": "Denmark", "budget": 80000, "currency": "DKK" } }
+  },
+  {
+    "id": "missing-facts",
+    "text": "I have a business idea but haven't decided on the details.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "blank",
+    "text": "   ",
+    "expected": { "ok": false, "code": "empty_input" }
+  }
+]

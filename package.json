@@ -5,9 +5,14 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
-    "start": "tsx src/index.ts",
+    "start": "node --import tsx src/index.ts",
+    "evaluate": "node --import tsx src/evaluate.ts",
+    "local:serve": "node scripts/serve-local.mjs",
+    "local:extract": "node --import tsx src/index.ts --provider ollama --model qwen2.5:1.5b",
+    "local:evaluate": "node --import tsx src/evaluate.ts --provider ollama --model qwen2.5:1.5b --cases examples/local-model-cases.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

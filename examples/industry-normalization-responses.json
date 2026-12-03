@@ -1,0 +1,19 @@
+[
+  {
+    "text": "Industry: Bakery. Country: France. Available budget: 12500.5 EUR.",
+    "output": "{\"industry\":\"bakery\",\"country\":\"France\",\"budget\":12500.5,\"currency\":\"EUR\"}"
+  },
+  {
+    "text": "My industry is Consulting. I will operate in Finland, with a starting budget of 0 EUR.",
+    "output": "{\"industry\":\"Consulting\",\"country\":\"Finland\",\"budget\":0,\"currency\":\"EUR\"}"
+  },
+  {
+    "text": "Jag vill starta ett klädföretag i Sverige med en budget på 50 000 kr.",
+    "output": "{\"industry\":\"Clothing\",\"country\":\"Sweden\",\"budget\":50000,\"currency\":\"SEK\"}"
+  },
+  {
+    "text": "My industry is Software. My budget is 10000 EUR. I have not decided which country to operate in.",
+    "output": "{\"industry\":\"Software\",\"country\":\"null\",\"budget\":10000,\"currency\":\"EUR\"}"
+  },
+  { "text": "Write a short poem about the moon.", "output": "null" }
+]

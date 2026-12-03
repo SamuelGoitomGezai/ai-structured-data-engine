@@ -1,0 +1,15 @@
+[
+  {
+    "id": "bookstore-budget-not-decided",
+    "text": "Jag vill öppna en bokhandel i Danmark. Valutan är DKK, men budgeten är inte bestämd.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "bookstore-explicit-zero-budget",
+    "text": "Jag vill öppna en bokhandel i Danmark. Budgeten är 0 DKK.",
+    "expected": {
+      "ok": true,
+      "data": { "industry": "Bookstore", "country": "Denmark", "budget": 0, "currency": "DKK" }
+    }
+  }
+]

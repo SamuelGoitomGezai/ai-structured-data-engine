@@ -1,0 +1,5 @@
+[
+  { "text": "Known cafe response.", "output": "{\"industry\":\"Cafe\",\"country\":\"Norway\",\"budget\":120000,\"currency\":\"NOK\"}" },
+  { "text": "Known clothing alias.", "output": "{\"industry\":\"Clothing\",\"country\":\"Sweden\",\"budget\":50000,\"currency\":\"SEK\"}" },
+  { "text": "Unmapped restaurant response.", "output": "{\"industry\":\"restaurant\",\"country\":\"Norway\",\"budget\":120000,\"currency\":\"NOK\"}" }
+]
