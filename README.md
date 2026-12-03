@@ -2,6 +2,21 @@
 
 Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mellan ostrukturerad eller opålitlig modell-output och resten av applikationen.
 
+## Använd den lokala appen Forma
+
+På den här Mac-datorn kan du dubbelklicka på **Starta Forma.command** i projektmappen. Öppna sedan **http://127.0.0.1:3210** i webbläsaren. Du kan också starta appen med `npm run app`.
+
+1. Välj **Demo** för fem förberedda exempel, eller **Lokal AI** för egen text.
+2. Skriv en affärsidé med bransch, land, budget och valuta. Klicka på **Analysera texten**.
+3. Läs resultatet. Ett ostött budgetbelopp stoppas; en omappad bransch markeras för granskning.
+4. Använd **Kopiera JSON** eller **Ladda ner rapport** för att spara hela körningen. Webbläsaren kan be om tillstånd för nedladdningen.
+
+Appen startar enbart på datorns loopback-adress. När den projektlokala Ollama-installationen redan finns försöker startkommandot även starta den. Det installerar eller hämtar ingenting. Lokal AI använder exakt `qwen2.5:1.5b`; knappen **Kontrollera anslutning** visar om modellen är tillgänglig. På en ny klon utan modell fungerar demot; lokal AI förutsätter separat installation enligt avsnittet längre ner.
+
+Demot spelar uttryckligen upp fasta svar och kan därför bara analysera de fem exempeltexterna. Både demo och lokal AI använder samma motor med obligatorisk budgetkontroll. Branschmappningen är valbar, och en väntande granskning visas även när svarets struktur är giltig. Ändrar du text eller inställningar rensas det tidigare resultatet så att du inte råkar spara en rapport för fel inmatning. Appen lagrar ingen historik på servern och anropar inga externa API-tjänster.
+
+Vid en ny installation: kör `npm ci` först. För att prova den byggda versionen kör du `npm run build` och därefter `npm run app:built`. Bygget kopierar också gränssnittets filer till `dist/web/`. Avsluta appen med Ctrl+C i startfönstret; en modelltjänst som appen själv startat avslutas samtidigt. En redan pågående modelltjänst lämnas igång.
+
 ## Vad som finns i denna första version
 
 - TypeScript med strikt typkontroll.
@@ -21,6 +36,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Fältspecifika utvärderingsavvikelser och körningsmetadata med kontrollsummor för indata och konfiguration.
 - Automatisk kontroll av budgetens numeriska stöd i texten vid Ollama-extraktion, med textutdrag och regelversion.
 - Kort svensk resultatöversikt med `--summary` och valfri fullständig JSON-rapport med `--output`.
+- En lokal webbarbetsyta med demo, egen text via lokal AI, granskningsbesked och nedladdningsbara rapporter.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -33,7 +49,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **255 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **274 tester passerar**. Testerna använder simulerade modellsvar och kräver ingen modell eller modelltjänst. Webbtester startar en tillfällig server enbart på loopback.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -359,7 +375,9 @@ Slutkontrollen den 3 december 2026 på macOS med Node.js 24.22.1 omfattade typko
 
 Beroendekontrollen med `npm audit` rapporterade inga kända sårbarheter vid kontrolltillfället. En separat installation från `package-lock.json` med `npm ci --offline --ignore-scripts` och en projektlokal npm-cache följdes av samma typkontroll, 255 tester och bygge. Nya körningar med den installerade lokala modellen gav åter 2/2 för budgetfallen, 5/5 för grundfallen och 3/5 före respektive 5/5 efter branschnormalisering för de utökade fallen. Det verifierar denna första version i den aktuella miljön; andra operativsystem och alla möjliga modelltexter är inte verifierade. Inga GitHub Actions-kontroller är konfigurerade, så PR-verifieringen är lokalt utförd. Användarens ändring av övningsfilens budget till noll har bevarats.
 
-Den första lokala versionen är färdig för genomgång: demo, egna filer, batchar, utvärdering, lokal AI, budgetkontroll, branschgranskning och rapporter är verifierade. PR:n ligger kvar som utkast utan merge. De dokumenterade begränsningarna gäller fortsatt; produktionsdrift, större blindutvärderingar och betalda API-integrationer ingår inte i denna version.
+Den första motordelen sammanfogades i `main` via [PR #1](https://github.com/SamuelGoitomGezai/ai-structured-data-engine/pull/1). Demo, egna filer, batchar, utvärdering, lokal AI, budgetkontroll, branschgranskning och rapporter är verifierade. De dokumenterade begränsningarna gäller fortsatt; produktionsdrift, större blindutvärderingar och betalda API-integrationer ingår inte i denna version.
+
+Forma lägger till den lokala webbarbetsytan. Dess tester kontrollerar bland annat fullständiga rapporter, explicit nollbudget, ostödda belopp, granskningsbehov, demo utan modelltjänst, strikta indata, storleksgränser även för chunkad överföring, samtidiga analyser och skydd mot anrop från andra webbplatser. Manuella webbläsarkontroller på macOS omfattar Safari och Chrome, en smal layout, riktig lokal AI, kopiering och en verifierad nedladdad rapportfil. Webbläsarens eventuella hämtningsdialog hanteras av användaren; appen ändrar inga sådana inställningar.
 
 ### Läs och prova kontraktet
 

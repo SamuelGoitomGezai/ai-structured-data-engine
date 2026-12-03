@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-web.mjs",
+    "app": "node --import tsx src/workbenchMain.ts",
+    "app:built": "node dist/src/workbenchMain.js",
     "start": "node --import tsx src/index.ts",
     "evaluate": "node --import tsx src/evaluate.ts",
     "local:serve": "node scripts/serve-local.mjs",
