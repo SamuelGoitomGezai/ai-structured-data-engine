@@ -20,6 +20,7 @@ Första praktiska övningen i AI Engineering-planen: bygg en tydlig gräns mella
 - Granskningssammanfattning för batchar/utvärdering och en valbar statuskod för väntande branschgranskning.
 - Fältspecifika utvärderingsavvikelser och körningsmetadata med kontrollsummor för indata och konfiguration.
 - Automatisk kontroll av budgetens numeriska stöd i texten vid Ollama-extraktion, med textutdrag och regelversion.
+- Kort svensk resultatöversikt med `--summary` och valfri fullständig JSON-rapport med `--output`.
 
 Standardläget kör lokala inspelade svar och använder inget nätverk. En Ollama-adapter kan väljas uttryckligen för en redan installerad modell på samma dator. Inga betalda API-tjänster, API-nycklar, molnmodeller eller automatiska modellnedladdningar används.
 
@@ -354,9 +355,11 @@ En senare genomgång hittade att version 1 kunde tolka en del av exempelvis `1e0
 
 ### Verifierad helhetskontroll
 
-Genomgången på macOS med Node.js 24.22.1 omfattade typkontroll, bygge, 241 automatiska tester, 29 separata kontroller av det byggda kommandoradsverktyget och formatvalidering av samtliga 11 datasetfiler. Kontrollerna täcker bland annat inmatningssätt, statuskoder, budgetkontroll, branschgranskning, felaktiga/stora filer, dubbla ID:n och rapportfiler som redan finns eller är symboliska länkar. Inläsningen använder nu icke-blockerande öppning så att en FIFO avvisas innan den hinner fastna i väntan på en skrivare. FIFO-testet gäller POSIX och hoppas över på Windows.
+Slutkontrollen den 3 december 2026 på macOS med Node.js 24.22.1 omfattade typkontroll, bygge, 255 automatiska tester, 29 separata kontroller av det byggda kommandoradsverktyget och formatvalidering av samtliga 11 datasetfiler. Åtta ytterligare körningar verifierar sammanfattningsläget, fullständiga sparade rapporter och statuskoderna 0/1/2/3. Kontrollerna täcker bland annat inmatningssätt, statuskoder, budgetkontroll, branschgranskning, felaktiga/stora filer, dubbla ID:n och rapportfiler som redan finns eller är symboliska länkar. Inläsningen använder icke-blockerande öppning så att en FIFO avvisas innan den hinner fastna i väntan på en skrivare. FIFO-testet gäller POSIX och hoppas över på Windows.
 
-Beroendekontrollen med `npm audit` rapporterade inga kända sårbarheter vid kontrolltillfället. En separat installation från `package-lock.json` med `npm ci --ignore-scripts` och en projektlokal npm-cache följdes av samma typkontroll, tester och bygge. Det verifierar de låsta beroendena i denna miljö; andra operativsystem och alla möjliga modelltexter är inte verifierade. Inga GitHub Actions-kontroller är konfigurerade ännu, så PR-verifieringen är lokalt utförd. Användarens ändring av övningsfilens budget till noll har bevarats.
+Beroendekontrollen med `npm audit` rapporterade inga kända sårbarheter vid kontrolltillfället. En separat installation från `package-lock.json` med `npm ci --offline --ignore-scripts` och en projektlokal npm-cache följdes av samma typkontroll, 255 tester och bygge. Nya körningar med den installerade lokala modellen gav åter 2/2 för budgetfallen, 5/5 för grundfallen och 3/5 före respektive 5/5 efter branschnormalisering för de utökade fallen. Det verifierar denna första version i den aktuella miljön; andra operativsystem och alla möjliga modelltexter är inte verifierade. Inga GitHub Actions-kontroller är konfigurerade, så PR-verifieringen är lokalt utförd. Användarens ändring av övningsfilens budget till noll har bevarats.
+
+Den första lokala versionen är färdig för genomgång: demo, egna filer, batchar, utvärdering, lokal AI, budgetkontroll, branschgranskning och rapporter är verifierade. PR:n ligger kvar som utkast utan merge. De dokumenterade begränsningarna gäller fortsatt; produktionsdrift, större blindutvärderingar och betalda API-integrationer ingår inte i denna version.
 
 ### Läs och prova kontraktet
 
