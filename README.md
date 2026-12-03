@@ -32,7 +32,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **241 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **255 tester passerar**. Testerna använder simulerade HTTP-svar och kräver ingen modell eller modelltjänst.
 
 `npm start` kör den här förberedda exempeltexten:
 
@@ -96,6 +96,20 @@ npm start -- --schema --output reports/structured-data.schema.json
 Rapporten skrivs även till standard output. `--output` kräver en ny fil i en befintlig katalog: befintliga filer skrivs aldrig över. Välj ett nytt namn för nästa körning. Det gäller även om resultatet underkänns; en felrapport kan sparas för felsökning. Katalogerna `reports/`, `outputs/` och `work/` är ignorerade av Git.
 
 JSON Schema skapas direkt från Zod-kontraktet och kan senare användas vid integration med en leverantör som stöder strukturerad output. Exporten aktiverar inget API. Efter ett leverantörssvar ska Zod-valideringen fortfarande köras.
+
+### Kort resultat i terminalen
+
+Lägg till `--summary` för en svensk översikt av en extraktion, JSON-validering, batch eller utvärdering:
+
+```bash
+npm start -- --summary
+npm run evaluate -- --cases examples/budget-evidence-cases.json --responses examples/budget-evidence-responses.json --verify-budget --summary
+npm run evaluate -- --cases examples/review-cases.json --responses examples/review-responses.json --normalize-industry --fail-on-review --summary --output reports/review-summary.json
+```
+
+Översikten visar antal matchande fall, avvikelser och branschernas granskningsbehov. Utvärderingen räknar ett avvisat svar som matchande när det är det förväntade resultatet. Med normalisering visas även resultatet före branschmappningen, efter eventuella budgetkontroller. Det är ingen garanti för modellens faktakorrekthet.
+
+`--output` sparar fortfarande hela JSON-rapporten med samtliga resultat, avvikelser och körningsmetadata. Utan `--summary` skrivs JSON även i terminalen som tidigare. Sammanfattningen begränsar långa värden och visar högst tio avvikande fall respektive gransknings-ID:n; använd `--output` för fullständiga detaljer. Statuskoderna 0, 1, 2 och 3 gäller även i sammanfattningsläget. Informationskommandona `--list`, `--schema`, `--taxonomy` och `--diagnose` använder sina vanliga JSON-format och kan inte kombineras med `--summary`.
 
 ### Förstå en avvikelse
 

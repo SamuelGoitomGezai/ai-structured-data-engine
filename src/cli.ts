@@ -18,6 +18,7 @@ import type { Extractor } from "./extractor.js";
 import { industryTaxonomy, normalizeIndustry } from "./industryNormalization.js";
 import { needsIndustryReview } from "./review.js";
 import { fingerprintJson, fingerprintText, startRun, type ProviderMetadata } from "./runMetadata.js";
+import { summarizeBatch, summarizeEvaluation, summarizeSingle } from "./reportSummary.js";
 
 const mainHelp = `AI Structured Data Engine (offline by default)
 
@@ -41,6 +42,7 @@ Options:
   --verify-budget   Require numeric budget evidence (always enabled for Ollama)
   --fail-on-review  Exit 3 if valid data needs industry review (requires normalization)
   --output FILE     Save JSON to a NEW file (never overwrites)
+  --summary         Print a short Swedish summary; --output still saves full JSON
   --help            Show help
 
 Select one input mode. No input runs the demo. Use -- before text starting with '-'.
@@ -58,9 +60,10 @@ Defaults to five built-in cases. Reports compare expected and actual data.
 --normalize-industry compares canonical industry labels and also reports raw accuracy.
 --verify-budget checks numeric budget evidence; always enabled for Ollama.
 --fail-on-review exits 3 if industry mapping needs review; requires --normalize-industry.
+--summary prints a short Swedish summary; --output still saves the full JSON report.
 Output files must not already exist. Exit codes: 0 pass, 1 failed cases, 2 command/file error, 3 review needed.`;
 
-type CommandResult = { output: unknown; exitCode: number; outputFile?: string; help?: string };
+type CommandResult = { output: unknown; exitCode: number; outputFile?: string; help?: string; summary?: string };
 
 const providerFlags = {
   provider: { type: "string" }, model: { type: "string" }, "timeout-ms": { type: "string" },
@@ -134,7 +137,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       "json-file": { type: "string" }, batch: { type: "string" },
       responses: { type: "string" }, output: { type: "string" },
       list: { type: "boolean" }, schema: { type: "boolean" }, diagnose: { type: "boolean" },
-      taxonomy: { type: "boolean" },
+      taxonomy: { type: "boolean" }, summary: { type: "boolean" },
       help: { type: "boolean" }, ...providerFlags
     }
   });
@@ -158,8 +161,12 @@ export async function runMain(args: string[]): Promise<CommandResult> {
   if (values["verify-budget"] && (values.list || values.schema || values.diagnose || values.taxonomy || values["json-file"] !== undefined)) {
     throw new Error("--verify-budget requires source text input or --batch");
   }
+  if (values.summary && (values.list || values.schema || values.diagnose || values.taxonomy)) {
+    throw new Error("--summary requires text input, --batch or --json-file");
+  }
 
   let output: unknown;
+  let summary: string | undefined;
   let failed = false;
   let reviewRequired = false;
   if (values.taxonomy) {
@@ -185,8 +192,10 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       const normalized = { ok: true as const, ...normalizeIndustry(result.data), rawOutput };
       output = { ...normalized, run: run.finish() };
       reviewRequired = needsIndustryReview(normalized);
+      if (values.summary) summary = summarizeSingle(normalized, true);
     } else {
       output = { ...result, run: run.finish() };
+      if (values.summary) summary = summarizeSingle(result, false);
     }
     failed = !result.ok;
   } else {
@@ -202,6 +211,7 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       output = { ...result, run: run.finish() };
       failed = result.failed > 0;
       reviewRequired = (result.review.required ?? 0) > 0;
+      if (values.summary) summary = summarizeBatch(result);
     } else {
       const text = values.file !== undefined ? await readTextFile(values.file)
         : values.stdin ? await readStdin()
@@ -215,10 +225,12 @@ export async function runMain(args: string[]): Promise<CommandResult> {
       output = { ...result, run: run.finish() };
       failed = !result.ok;
       reviewRequired = options.normalizeIndustry === true && needsIndustryReview(result);
+      if (values.summary) summary = summarizeSingle(result, options.normalizeIndustry === true);
     }
   }
   return {
     output, exitCode: failed ? 1 : values["fail-on-review"] && reviewRequired ? 3 : 0,
+    ...(summary !== undefined ? { summary } : {}),
     ...(values.output !== undefined ? { outputFile: values.output } : {})
   };
 }
@@ -228,7 +240,7 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
     args, strict: true,
     options: {
       cases: { type: "string" }, responses: { type: "string" },
-      output: { type: "string" }, help: { type: "boolean" }, ...providerFlags
+      output: { type: "string" }, help: { type: "boolean" }, summary: { type: "boolean" }, ...providerFlags
     }
   });
   if (values.help) return { output: null, exitCode: 0, help: evaluationHelp };
@@ -250,6 +262,7 @@ export async function runEvaluation(args: string[]): Promise<CommandResult> {
   return {
     output: { ...report, run: run.finish() }, exitCode: report.failed > 0 ? 1
       : values["fail-on-review"] && (report.review.required ?? 0) > 0 ? 3 : 0,
+    ...(values.summary ? { summary: summarizeEvaluation(report) } : {}),
     ...(values.output !== undefined ? { outputFile: values.output } : {})
   };
 }
@@ -261,7 +274,7 @@ export async function execute(command: () => Promise<CommandResult>): Promise<vo
       console.log(result.help);
     } else {
       if (result.outputFile !== undefined) await saveReport(result.outputFile, result.output);
-      console.log(JSON.stringify(result.output, null, 2));
+      console.log(result.summary ?? JSON.stringify(result.output, null, 2));
     }
     process.exitCode = result.exitCode;
   } catch (error) {

@@ -26,6 +26,80 @@ describe("CLI integration", () => {
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, data: { budget: 50000 } });
   });
+  it("prints a readable summary while saving the complete JSON report", async () => {
+    const filename = join(directory, "summary-report.json");
+    const result = cli(["--summary", "--output", filename]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Resultat: godkänd struktur.");
+    expect(result.stdout).toContain('Budget: 50000 "SEK"');
+    expect(result.stdout).toContain("Branschmappning: inte kontrollerad.");
+    const saved = JSON.parse(await readFile(filename, "utf8"));
+    expect(saved).toMatchObject({ ok: true, data: { budget: 50000 }, run: { operation: "extract" } });
+    expect(saved).not.toHaveProperty("summary");
+  });
+  it("summarizes invalid JSON with its issue and preserves rejection status", async () => {
+    const filename = join(directory, "bad-summary.json");
+    await writeFile(filename, "{broken");
+    const result = cli(["--json-file", filename, "--summary"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("Resultat: avvisat svar.");
+    expect(result.stdout).toContain("Input is not valid JSON");
+  });
+  it("shows an explicit zero budget in saved-JSON summary mode", async () => {
+    const filename = join(directory, "zero-summary.json");
+    await writeFile(filename, '{"industry":"Bookstore","country":"Denmark","budget":0,"currency":"DKK"}');
+    const result = cli(["--json-file", filename, "--summary"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('Budget: 0 "DKK"');
+    expect(result.stdout).not.toContain("Felkod:");
+  });
+  it("bounds batch details and keeps untrusted IDs on one safe terminal line", async () => {
+    const filename = join(directory, "large-summary.json");
+    await writeFile(filename, JSON.stringify(Array.from({ length: 12 }, (_, index) => ({
+      id: `${index}\n\u001b[31m\u009bBAD`, text: ""
+    }))));
+    const result = cli(["--batch", filename, "--summary"]);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("12 poster; 0 godkända av kontrollerna; 12 avvisade");
+    expect(result.stdout).toContain("2 fler poster");
+    expect(result.stdout).not.toMatch(/[\u001b\u009b]/);
+    expect(result.stdout.split("\n").length).toBeLessThan(18);
+  });
+  it("counts expected budget rejections as matching evaluation cases", async () => {
+    const filename = join(directory, "budget-summary.json");
+    const result = cli(["--cases", "examples/budget-evidence-cases.json",
+      "--responses", "examples/budget-evidence-responses.json", "--verify-budget", "--summary", "--output", filename
+    ], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("2/2 fall matchar förväntat resultat; 0 avviker");
+    expect(result.stdout).toContain("Ett förväntat avvisat svar räknas som ett matchande fall.");
+    expect(JSON.parse(await readFile(filename, "utf8"))).toMatchObject({
+      results: [{ actual: { ok: false, code: "invalid_output", budgetEvidence: { status: "missing" } } },
+        { actual: { ok: true, data: { budget: 0 } } }]
+    });
+  });
+  it("shows evaluation differences and keeps the failed exit code in summary mode", () => {
+    const result = cli(["--cases", "examples/cases.json", "--summary"], undefined, "src/evaluate.ts");
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("2/5 fall matchar förväntat resultat; 3 avviker");
+    expect(result.stdout).toContain("förväntat true, faktiskt false");
+  });
+  it.each(["--list", "--schema", "--taxonomy", "--diagnose"])(
+    "rejects summary mode for an information command: %s", (mode) => {
+      const result = cli([mode, "--summary"]);
+      expect(result.status).toBe(2);
+      expect(JSON.parse(result.stderr).message).toContain("--summary requires");
+    }
+  );
+  it("does not print a success summary when the report cannot be saved", async () => {
+    const filename = join(directory, "existing-summary.json");
+    await writeFile(filename, "original");
+    const result = cli(["--summary", "--output", filename]);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr).code).toBe("cli_error");
+    expect(await readFile(filename, "utf8")).toBe("original");
+  });
   it.each([
     { args: ["--provider", "remote"] },
     { args: ["--provider", "ollama"] },
@@ -191,6 +265,29 @@ describe("CLI integration", () => {
   });
 
   const reviewArgs = ["--responses", "examples/review-responses.json", "--normalize-industry"];
+
+  it.each([
+    { args: ["--batch", "examples/review-batch.json"], script: "src/index.ts", match: "3 poster" },
+    { args: ["--cases", "examples/review-cases.json"], script: "src/evaluate.ts", match: "3/3 fall matchar" }
+  ])("retains pending review and status 3 in a $script summary", async ({ args, script, match }) => {
+    const filename = join(directory, "review-summary.json");
+    const result = cli([...args, ...reviewArgs, "--fail-on-review", "--summary", "--output", filename], undefined, script);
+    expect(result.status).toBe(3);
+    expect(result.stdout).toContain(match);
+    expect(result.stdout).toContain("2 utan granskningsbehov; 1 behöver granskas");
+    expect(result.stdout).toContain('Granska: "review"');
+    if (script === "src/evaluate.ts") {
+      expect(result.stdout).toContain("Före branschnormalisering: 2/3 matchar");
+    }
+    expect(JSON.parse(await readFile(filename, "utf8"))).toMatchObject({
+      review: { required: 1, ids: ["review"] }, results: expect.any(Array), run: expect.any(Object)
+    });
+  });
+  it("keeps single-item review visible even without the exit gate", () => {
+    const result = cli([...reviewArgs, "--summary", "Unmapped restaurant response."]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Branschmappning: behöver granskas.");
+  });
 
   it("keeps review gating optional while exposing pending IDs", () => {
     const result = cli(["--batch", "examples/review-batch.json", ...reviewArgs]);
