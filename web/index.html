@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f2">
+  <title>Forma — från text till struktur</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#workspace" aria-label="Forma, arbetsyta"><span class="brand-mark" aria-hidden="true">f.</span>forma<span class="brand-dot">/</span></a>
+    <p class="sidebar-label">DIN LOKALA DATAMOTOR</p>
+    <nav aria-label="Huvudmeny">
+      <a class="nav-link active" href="#workspace"><span aria-hidden="true">▦</span> Arbetsyta <span class="nav-number">01</span></a>
+      <a class="nav-link" href="#guide"><span aria-hidden="true">◎</span> Så fungerar det <span class="nav-number">02</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="local-symbol" aria-hidden="true">↙</div>
+      <strong>Här på din dator.</strong>
+      <p>Din text stannar lokalt.<br>Inga molntjänster behövs.</p>
+      <span class="version">AI STRUCTURED DATA ENGINE · 01</span>
+    </div>
+  </aside>
+  <main id="workspace">
+    <header class="topbar"><span>WORKSPACE <span class="slash">/</span> TEXTEXTRAKTION</span><span class="privacy-badge"><span class="dot"></span> Lokal &amp; privat</span></header>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">LITE TEXT. TYDLIGARE DATA.</p><h1 id="page-title">Från idé till<br><span>strukturerad data.</span></h1><p class="intro-copy">Beskriv en verksamhet. Få fram bransch, land och budget<br class="desktop-break"> med kontroller som hjälper dig att upptäcka fel.</p></div>
+      <div class="intro-stamp" aria-hidden="true"><svg width="66" height="66" viewBox="0 0 66 66" fill="none"><path d="M16 12H38L50 24V54H16V12Z" stroke="currentColor" stroke-width="1.5"/><path d="M38 12V24H50M24 33H42M24 40H42M24 47H34" stroke="currentColor" stroke-width="1.5"/><circle cx="49" cy="47" r="11" fill="#d9ed9b"/><path d="M44 47L48 51L55 43" stroke="currentColor" stroke-width="1.8"/></svg><span>TEXT → JSON</span></div>
+    </section>
+    <div class="workspace-grid">
+      <section class="panel input-panel" aria-labelledby="input-title">
+        <div class="panel-heading"><div class="heading-group"><span class="step">01</span><h2 id="input-title">Din affärsidé</h2></div><span class="panel-tag">INPUT</span></div>
+        <form id="analysis-form">
+          <div class="mode-switch" role="group" aria-label="Körläge"><button type="button" class="mode-button selected" data-mode="demo" aria-pressed="true">Demo<span>Förberedda exempel</span></button><button type="button" class="mode-button" data-mode="local" aria-pressed="false">Lokal AI<span>Din egen text</span></button></div>
+          <div class="mode-description" id="mode-description">Demoläget spelar upp fem förberedda svar. Välj ett exempel nedan.</div>
+          <label class="field-label" for="business-text">Beskriv verksamheten</label>
+          <div class="textarea-wrap"><textarea id="business-text" name="text" maxlength="10000" spellcheck="true" placeholder="Exempel: Jag vill öppna en bokhandel i Danmark med en budget på 80 000 DKK." aria-describedby="text-hint character-count"></textarea><div class="textarea-bottom"><span id="text-hint">Ta med bransch, land, budget och valuta.</span><span id="character-count">0 / 10 000</span></div></div>
+          <div class="example-heading"><span>ELLER PROVA ETT EXEMPEL</span><button type="button" id="clear-button" class="text-button">Rensa text</button></div>
+          <div class="examples" id="examples" aria-label="Exempeltexter"></div>
+          <label class="checkbox-label"><input id="normalize" type="checkbox" checked><span>Samla liknande branschnamn<span class="option-detail">Exempelvis ”Clothing” och ”Fashion”. Okända namn markeras för granskning.</span></span></label>
+          <div class="form-error" id="form-error" role="alert" hidden></div>
+          <button class="analyze-button" type="submit" id="analyze-button"><span id="analyze-label">Analysera texten</span><span id="analyze-icon" aria-hidden="true">↗</span></button>
+          <p class="form-note"><span class="dot"></span> Körs på din dator. Inga API-kostnader.</p>
+        </form>
+      </section>
+      <section class="panel result-panel" aria-labelledby="result-title" aria-busy="false" id="result-panel">
+        <div class="panel-heading"><div class="heading-group"><span class="step">02</span><h2 id="result-title">Resultat</h2></div><span class="result-state" id="result-state">VÄNTAR PÅ TEXT</span></div>
+        <div id="empty-result" class="empty-result"><div class="empty-graphic" aria-hidden="true"><span>{</span><div><i></i><i></i><i></i></div><span>}</span></div><h3>Här blir din text till data.</h3><p>Skriv en affärsidé eller välj ett exempel.<br>Vi visar resultatet när du kör analysen.</p><div class="field-preview"><span>Bransch</span><span>Land</span><span>Budget</span><span>Valuta</span></div></div>
+        <div id="loading-result" class="loading-result" hidden><span class="spinner" aria-hidden="true"></span><h3>Analyserar din text</h3><p>Vi hämtar ett svar och kontrollerar uppgifterna.<br>Lokal AI kan ta upp till en minut.</p></div>
+        <div id="completed-result" hidden>
+          <div class="result-banner" id="result-banner"><span class="banner-symbol" id="banner-symbol" aria-hidden="true">✓</span><div><h3 id="outcome-title"></h3><p id="outcome-description"></p></div></div>
+          <dl class="result-fields" id="result-fields"><div><dt>BRANSCH</dt><dd id="industry-value"></dd></div><div><dt>LAND</dt><dd id="country-value"></dd></div><div class="budget-field"><dt>BUDGET</dt><dd><span id="budget-value"></span> <small id="currency-value"></small></dd></div></dl>
+          <div class="checks" id="checks"></div>
+          <div class="result-meta"><span id="run-mode"></span><span id="run-duration"></span></div>
+          <details class="json-details" id="json-details"><summary>Visa hela JSON-rapporten <span aria-hidden="true">⌄</span></summary><pre id="json-output" tabindex="0"></pre></details>
+        </div>
+        <div class="result-actions"><button type="button" class="download-button" id="download-button" disabled><span aria-hidden="true">↓</span> Ladda ner rapport</button><button type="button" class="copy-button" id="copy-button" disabled>Kopiera JSON</button></div>
+        <p class="result-note">Kontrollerna granskar format och budgetstöd. Läs alltid igenom uppgifterna innan du använder dem.</p>
+      </section>
+    </div>
+    <div class="connection-bar"><div><span class="connection-dot" id="connection-dot"></span><span id="connection-label">Kontrollerar lokal AI…</span></div><button type="button" id="refresh-status" class="text-button">Kontrollera anslutning <span aria-hidden="true">↻</span></button></div>
+    <details class="guide" id="guide"><summary><span>FRÅN TEXT TILL RESULTAT</span><strong>Vad händer under huven?</strong><span class="guide-plus" aria-hidden="true">+</span></summary><div class="guide-content"><article><span>01 / EXTRAKTION</span><h3>Texten blir ett förslag</h3><p>Demo spelar upp ett förberett svar. Lokal AI använder den installerade modellen och kan tolka egen text.</p></article><article><span>02 / KONTROLL</span><h3>Uppgifterna granskas</h3><p>Vi kontrollerar fält och datatyper. Budgeten måste också ha ett tydligt numeriskt stöd i texten. Saknad budget får aldrig automatiskt bli noll.</p></article><article><span>03 / RESULTAT</span><h3>Du ser vad som hände</h3><p>Godkända uppgifter visas i resultatet. Ett stoppat svar får en förklaring. Rapporten innehåller hela körningen så att du kan följa kontrollerna.</p></article></div></details>
+    <footer><span>forma<span class="brand-dot">/</span></span><p>Byggt för tydlighet. Körs lokalt.</p><span>AI STRUCTURED DATA ENGINE</span></footer>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+</body>
+</html>
