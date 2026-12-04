@@ -39,7 +39,7 @@ export async function analyzeWorkbench(input: WorkbenchInput, localExtractor?: E
       outputSchemaSha256: fingerprintJson(z.toJSONSchema(structuredDataSchema.nullable()))
     } : { kind: "recorded", requestedModel: null, responseSetSha256: fingerprintJson(responses) },
     timeoutMs: local ? 60000 : 5000, normalizeIndustry: input.normalizeIndustry,
-    failOnReview: true, verifyBudgetEvidence: true
+    failOnReview: input.normalizeIndustry, verifyBudgetEvidence: true
   });
   const result = await runEngine(input.text, local ? localExtractor ?? new OllamaExtractor(workbenchModel) : new RecordedExtractor(responses), {
     timeoutMs: local ? 60000 : 5000, normalizeIndustry: input.normalizeIndustry, verifyBudgetEvidence: true

@@ -165,4 +165,13 @@ describe("local workbench", () => {
       run: { provider: { kind: "ollama", requestedModel: workbenchModel }, configuration: { failOnReview: true, verifyBudgetEvidence: true } }
     });
   });
+  it("records the disabled industry review policy without disabling budget checks", async () => {
+    const report = await analyzeWorkbench({ ...input, normalizeIndustry: false });
+    expect(report).toMatchObject({ ok: true, data: { industry: "Fashion" }, budgetEvidence: { status: "supported" },
+      run: { configuration: { normalizeIndustry: false, failOnReview: false, taxonomyVersion: null, verifyBudgetEvidence: true } }
+    });
+    expect(report).not.toHaveProperty("normalization");
+    const missing = await analyzeWorkbench({ ...input, text: workbenchExamples[3]!.text, normalizeIndustry: false });
+    expect(missing).toMatchObject({ ok: false, code: "invalid_output", budgetEvidence: { status: "missing" } });
+  });
 });

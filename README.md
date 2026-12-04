@@ -49,7 +49,7 @@ npm start
 npm run evaluate
 ```
 
-Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **274 tester passerar**. Testerna använder simulerade modellsvar och kräver ingen modell eller modelltjänst. Webbtester startar en tillfällig server enbart på loopback.
+Verifierad med Node.js 24. Använd en aktuell Node.js-version som stöds av utvecklingsberoendena. `npm ci` använder de låsta versionerna i `package-lock.json`. `npm run check` kör typkontroll, tester och bygge. Förväntat resultat: **275 tester passerar**. Testerna använder simulerade modellsvar och kräver ingen modell eller modelltjänst. Webbtester startar en tillfällig server enbart på loopback.
 
 `npm start` kör den här förberedda exempeltexten:
 
