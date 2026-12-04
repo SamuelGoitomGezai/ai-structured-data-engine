@@ -23,6 +23,12 @@ Demo mode replays recorded responses. To analyse your own text, choose **Lokal A
 
 [Full setup and command-line guide, in Swedish](docs/guide-sv.md)
 
+## App preview
+
+![Forma in demo mode, showing the input text and a checked result for a Swedish clothing business with a budget of 50,000 SEK.](docs/images/forma-demo.png)
+
+Captured from the running app with a prepared demo example. The local-model connection indicator reflects the computer used for the screenshot; demo mode itself does not need a model.
+
 ## What it checks
 
 The engine extracts `industry`, `country`, `budget` and `currency`. It parses the model response, validates its shape with Zod and checks whether the budget has numeric support in the input text.
