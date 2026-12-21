@@ -62,6 +62,33 @@ describe("numeric budget evidence", () => {
   });
 
   it.each([
+    "I have 100 to 500 EUR in budget.",
+    "I have between 100 and 500 EUR in budget.",
+    "I have between 100.50 and 500 EUR in budget.",
+    "I have 100 EUR and 500 EUR in budget.",
+    "I have 500 EUR in budget or 750 EUR.",
+    "I have 100 EUR or 500 EUR in budget.",
+    "Vi har 100 till 500 EUR i budget.",
+    "Vi har mellan 100 och 500 EUR i budget.",
+    "Vi har 100 EUR eller 500 EUR i budget.",
+    "Vi har upp till 500 EUR i budget.",
+    "Budget: 500 EUR, or 750 EUR.",
+    "Budget: 500 EUR, eller 750 EUR.",
+    "Budget: 500 EUR, 750 EUR."
+  ])("does not promote one option or a range endpoint to an exact budget: %s", text => {
+    expect(checkBudgetEvidence(text, 500).status).toBe("unsupported");
+  });
+
+  it("keeps a separate count and a later explicit budget distinct", () => {
+    expect(checkBudgetEvidence("We have 3 founders and 500 EUR in budget.", 500).status).toBe("supported");
+    expect(checkBudgetEvidence("I have 500 EUR in budget to start a cafe.", 500).status).toBe("supported");
+  });
+
+  it("treats equal amounts in conflicting currencies as ambiguous", () => {
+    expect(checkBudgetEvidence("Budget: 500 EUR. Budget: 500 USD.", 500).status).toBe("ambiguous");
+  });
+
+  it.each([
     ["1e0 EUR in budget.", 0], ["1e3 EUR in budget.", 3],
     ["0x10 EUR in budget.", 10], ["item0 EUR in budget.", 0],
     ["10_000 EUR in budget.", 0], ["1/0 EUR in budget.", 0],

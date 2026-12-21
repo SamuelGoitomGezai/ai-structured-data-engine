@@ -1,0 +1,42 @@
+[
+  {
+    "id": "swedish-bakery",
+    "text": "Jag vill starta ett bageri i Sverige. Budgeten är 72 500 SEK.",
+    "expected": { "ok": true, "data": { "industry": "Bakery", "country": "Sweden", "budget": 72500, "currency": "SEK" } }
+  },
+  {
+    "id": "two-numbers",
+    "text": "I will open a Bookstore in Ireland with 3 employees. My budget is 48000 EUR.",
+    "expected": { "ok": true, "data": { "industry": "Bookstore", "country": "Ireland", "budget": 48000, "currency": "EUR" } }
+  },
+  {
+    "id": "foreign-currency",
+    "text": "Industry: Consulting. Country: Sweden. Budget: 8500 USD.",
+    "expected": { "ok": true, "data": { "industry": "Consulting", "country": "Sweden", "budget": 8500, "currency": "USD" } }
+  },
+  {
+    "id": "explicit-zero",
+    "text": "I am starting a Software business in Canada. My budget is 0 CAD.",
+    "expected": { "ok": true, "data": { "industry": "Software", "country": "Canada", "budget": 0, "currency": "CAD" } }
+  },
+  {
+    "id": "swedish-range",
+    "text": "Vi vill starta ett kafé i Finland. Vi har 100 till 500 EUR i budget.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "equal-amounts-conflicting-codes",
+    "text": "Industry: Bakery. Country: Germany. Budget: 500 EUR. Budget: 500 USD.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "missing-with-unrelated-zero",
+    "text": "My industry is Fashion. Country: Denmark. I have 0 employees. My budget in DKK is unknown.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  },
+  {
+    "id": "alternative",
+    "text": "I am opening a Cafe in France. Budget: 500 EUR, or 750 EUR.",
+    "expected": { "ok": false, "code": "invalid_output" }
+  }
+]

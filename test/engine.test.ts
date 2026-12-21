@@ -151,6 +151,28 @@ describe("runEngine", () => {
     expect(result).toMatchObject({ ok: false, code: "invalid_output", budgetEvidence: { status: "missing" } });
   });
 
+  it.each(["Budget: 500 EUR.", "Vi har 500 eur i budget.", "Budget: 500EUR."])(
+    "rejects a wrong currency even when the amount matches: %s", async text => {
+      const output = JSON.stringify({ industry: "Cafe", country: "France", budget: 500, currency: "USD" });
+      const result = await runEngine(text, {
+        requiresBudgetEvidence: true, extract: async () => output
+      });
+      expect(result).toMatchObject({
+        ok: false, code: "invalid_output", rawOutput: output, errors: [{ path: "currency" }],
+        budgetEvidence: { status: "currency_mismatch", evidence: [{ amount: 500, currency: "EUR" }] }
+      });
+      expect(result).not.toHaveProperty("data");
+    }
+  );
+
+  it.each(["Budget: 500 eur.", "Budget: 500.", "Vi har 500 EUR i budget."])(
+    "accepts a matching or omitted currency suffix: %s", async text => {
+      const output = JSON.stringify({ industry: "Cafe", country: "France", budget: 500, currency: "EUR" });
+      const result = await runEngine(text, { extract: async () => output }, { verifyBudgetEvidence: true });
+      expect(result).toMatchObject({ ok: true, data: { currency: "EUR" } });
+    }
+  );
+
   it("rejects oversized output before JSON parsing", async () => {
     const result = await runEngine(demoText, {
       extract: async () => "x".repeat(MAX_OUTPUT_CHARS + 1)

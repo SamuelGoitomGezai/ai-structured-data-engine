@@ -31,7 +31,7 @@ Captured from the running app with a prepared demo example. The local-model conn
 
 ## What it checks
 
-The engine extracts `industry`, `country`, `budget` and `currency`. It parses the model response, validates its shape with Zod and checks whether the budget has numeric support in the input text.
+The engine extracts `industry`, `country`, `budget` and `currency`. It parses the model response, validates its shape with Zod and checks the budget against the source. If the amount carries a recognized three-letter currency code, the model must match it.
 
 ```mermaid
 flowchart LR
@@ -55,6 +55,8 @@ The engine rejects that response while still accepting an explicitly stated zero
 | “Budget på 80 000 DKK” | Accept a matching budget of `80000`. |
 | “Budgeten är inte bestämd” | Reject the unsupported amount. |
 | “Budgeten är 0 DKK” | Accept a matching budget of `0`. |
+| “100 to 500 EUR in budget” | Reject the model's choice of `500` as an exact amount. |
+| “Budget: 500 EUR” | Reject `500 USD` and flag the currency field. |
 
 The original observation, subsequent experiments and the limits of the check are documented in the [project guide](docs/guide-sv.md#första-kunskapsövningen).
 
@@ -81,6 +83,6 @@ This runs TypeScript checks, the automated tests and the build. Tests use simula
 
 This is a personal learning project in progress towards more reliable applications that use language models. It is not a general fact-checker or a production service.
 
-The budget check recognises a limited set of numeric expressions. It can reject valid wording and does not establish that the country, industry or full meaning of the text is correct. The small evaluation datasets are regression examples, not evidence of general model accuracy.
+The budget check recognises a limited set of numeric expressions. It can reject valid wording. It checks currency codes immediately after a budget amount. It cannot infer a currency from “kr”, validate a code against a registry, or establish that the country, industry or full meaning of the text is correct. The small evaluation datasets cover specific regressions.
 
 The local web app binds to the computer’s loopback address. There is no hosted demo in this repository.

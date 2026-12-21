@@ -81,17 +81,28 @@ function renderReport(report) {
     $("currency-value").textContent = report.data.currency;
     addCheck("Alla fyra fält följer formatreglerna.");
     addCheck("Budgetbeloppet finns uttryckligen i texten.");
+    if (report.budgetEvidence?.evidence.some(item => item.currency)) {
+      addCheck("Valutakoden stämmer med koden vid beloppet.");
+    }
     if (report.normalization) addCheck(report.normalization.status === "normalized" ? `Branschnamnet har mappats från ”${report.normalization.rawIndustry}”.` : review ? "Branschmappningen behöver granskas." : "Branschnamnet finns i ordlistan.", review);
     else addCheck("Branschmappning är avstängd.", true);
   } else {
     const budget = report.budgetEvidence;
+    let invalidOutput = "Svaret saknar uppgifter eller följer inte formatet. Förtydliga bransch, land, budget och valuta.";
+    if (budget?.status === "currency_mismatch") {
+      invalidOutput = "Modellens valuta skiljer sig från valutakoden vid budgetbeloppet. Kontrollera valutan och försök igen.";
+    } else if (budget?.status === "missing") {
+      invalidOutput = "Modellen angav ett belopp utan att budgeten fanns i texten. Ange en uttrycklig budget och valuta när du känner till dem.";
+    } else if (budget) {
+      invalidOutput = "Budgeten är otydlig eller stämmer inte med modellens svar. Ange ett enda belopp med valutakod.";
+    }
     const messages = {
       empty_input: "Skriv en affärsidé innan du kör analysen.",
       extraction_failed: report.run.provider.kind === "recorded" ? "Demoläget känner bara igen de fem exempeltexterna. Välj ett exempel eller byt till lokal AI för egen text." : "Den lokala modellen kunde inte svara. Kontrollera anslutningen och försök igen.",
       extraction_timeout: "Den lokala modellen hann inte svara inom tidsgränsen. Försök igen med en kortare text.",
       input_too_large: "Texten är för lång. Använd högst 10 000 tecken.",
       output_too_large: "Modellens svar blev för långt. Försök med en kortare beskrivning.",
-      invalid_output: budget ? budget.status === "missing" ? "Modellen angav ett belopp utan att budgeten fanns i texten. Ange en uttrycklig budget och valuta när du känner till dem." : "Modellens budget stöds inte av ett entydigt belopp i texten. Förtydliga budgeten och försök igen." : "Svaret saknar uppgifter eller följer inte formatet. Förtydliga bransch, land, budget och valuta."
+      invalid_output: invalidOutput
     };
     $("outcome-title").textContent = "Svaret stoppades";
     $("outcome-description").textContent = messages[report.code] ?? "Svaret kunde inte godkännas. Se rapporten för detaljer.";

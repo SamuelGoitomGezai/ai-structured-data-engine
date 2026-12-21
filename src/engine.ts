@@ -96,11 +96,14 @@ export async function runEngine(
   }
 
   const budgetEvidence = options.verifyBudgetEvidence || extractor.requiresBudgetEvidence
-    ? checkBudgetEvidence(text, result.data.budget) : undefined;
+    ? checkBudgetEvidence(text, result.data.budget, result.data.currency) : undefined;
   if (budgetEvidence && budgetEvidence.status !== "supported") {
+    const issue = budgetEvidence.status === "currency_mismatch"
+      ? { path: "currency", message: "Currency does not match the code next to the budget in the input text" }
+      : { path: "budget", message: "Budget is not supported by an unambiguous numeric budget statement in the input text" };
     return {
       ok: false, code: "invalid_output", rawOutput: output, budgetEvidence,
-      errors: [{ path: "budget", message: "Budget is not supported by an unambiguous numeric budget statement in the input text" }]
+      errors: [issue]
     };
   }
 
