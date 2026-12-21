@@ -4,9 +4,15 @@ Review AI-extracted business data before it reaches a CRM. Forma compares a prop
 
 [![Checks](https://github.com/SamuelGoitomGezai/ai-structured-data-engine/actions/workflows/check.yml/badge.svg)](https://github.com/SamuelGoitomGezai/ai-structured-data-engine/actions/workflows/check.yml)
 
+[Try the public review queue](https://forma-review-sgg.samuel-goito-0401.chatgpt.site/) · No login or model download required.
+
 **Local prototype · TypeScript · Node.js · Zod · Vitest**
 
 ## Try the review queue
+
+Select **Model test** to compare the same eight saved Qwen outputs at three stages. Three match the expected outcomes after schema validation alone. Checking the budget evidence catches four unsupported claims. Mapping `bakery` to `Bakery` resolves the remaining label difference. Expand a case to see its source, recorded output and expected result. Four cases expect rejection. The demo replays saved model output locally and keeps imported data in the browser.
+
+To reproduce the final two stages on the command line, run `npm run evaluate -- --cases examples/review-challenge.json --responses examples/review-challenge-responses.json --verify-budget --normalize-industry --summary`. The response strings come from the eight-case Qwen 2.5 1.5B run on commit `7e512f3`.
 
 Build a self-contained HTML file with Node.js 24:
 

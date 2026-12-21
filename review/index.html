@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Test AI extractions against the original text. Spot unsupported budgets, check currency codes and export the review.">
+  <link rel="canonical" href="https://forma-review-sgg.samuel-goito-0401.chatgpt.site/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Forma">
+  <meta property="og:title" content="Forma · Catch mistakes in AI-extracted budgets">
+  <meta property="og:description" content="Find the currency error, correct the record and replay eight real model outputs. Try it in your browser without signing in.">
+  <meta property="og:url" content="https://forma-review-sgg.samuel-goito-0401.chatgpt.site/">
+  <meta property="og:image" content="https://forma-review-sgg.samuel-goito-0401.chatgpt.site/forma-review.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Forma flags a 48,000 EUR budget that was recorded as 48,000 USD.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>Forma — Review AI extractions</title>
   <link rel="icon" href="{{logo}}">
@@ -12,19 +22,21 @@
 <body>
 <header><div class="wrap bar">
   <div class="brand"><img src="{{logo}}" alt="" width="34" height="34">Forma</div>
-  <button id="help" class="text"><span class="icon">?</span> How it works</button>
+  <button id="replay" class="text">Model test</button>
+  <button id="help" class="text" aria-label="How it works"><span class="icon" aria-hidden="true">?</span><span class="help-label">How it works</span></button>
   <button id="export" class="dark">Export audit</button>
 </div></header>
 <main class="wrap">
   <div class="intro">
     <div><h1>Review AI extractions</h1>
-    <p>Check budgets against the original text before they reach your CRM.</p></div>
+    <p>Catch incorrect amounts and currencies before they reach your CRM.</p></div>
     <div class="actions"><button id="import">Import JSON</button><button id="add" class="lime"><b aria-hidden="true">+</b> New record</button></div>
   </div>
   <div class="workspace">
     <aside>
       <div class="line"><h2 id="queue-title">Sample records</h2><button class="text" id="reset">Reset</button></div>
       <div id="filters" role="group" aria-label="Filter by review status"></div>
+      <select id="record-picker" aria-label="Choose a record"></select>
       <div id="queue" aria-labelledby="queue-title"></div>
     </aside>
     <section class="sheet" aria-labelledby="name">
@@ -32,13 +44,13 @@
       <div class="body">
         <div class="line"><h3>Source text</h3><button class="text" id="edit">Edit record</button></div>
         <blockquote id="quote"></blockquote>
-        <div class="line"><h3 id="output-title">Model output</h3><button class="text" id="show-json" aria-expanded="false" aria-controls="json">View JSON</button></div>
-        <dl id="fields"></dl><pre hidden id="json" tabindex="0"></pre>
         <div id="finding" role="status">
           <span class="icon" id="symbol" aria-hidden="true"></span>
           <div><h3 id="reason"></h3><p id="detail"></p></div>
           <button id="fix" class="dark"></button>
         </div>
+        <div class="line"><h3 id="output-title">Model output</h3><button class="text" id="show-json" aria-expanded="false" aria-controls="json">View JSON</button></div>
+        <dl id="fields"></dl><pre hidden id="json" tabindex="0"></pre>
         <div class="line tools">
           <button class="text" id="inspect">Check details</button>
           <button class="text" id="undo">Restore original</button>
@@ -76,7 +88,17 @@
     <h3>What leaves the browser?</h3>
     <p>Export audit downloads the source, original and current outputs, decisions, and a list of passing records. Reloading clears your edits. You control who receives the file.</p>
   </section>
-  <section id="trace" hidden><p>Original and current decisions, with evidence offsets in the source text.</p><pre id="audit" tabindex="0"></pre></section>
+  <section id="trace" hidden>
+    <div id="changes"></div>
+    <details><summary>Full record and source offsets</summary><pre id="audit" tabindex="0"></pre></details>
+  </section>
+  <section id="experiment" hidden>
+    <p>Replay eight responses from a local Qwen 2.5 1.5B run on synthetic business descriptions. Each step uses the same responses and expected results.</p>
+    <div id="scores" aria-live="polite"></div>
+    <p>A match means every field is correct or a record was rejected as expected. These cases include four valid budgets and four that should be rejected.</p>
+    <div id="cases"></div>
+    <p>These eight examples test specific errors. They cannot predict performance on your data.</p>
+  </section>
   <section id="confirm" hidden><p>Replace this queue and all edits with the sample records?</p><button class="dark" id="restore">Restore samples</button></section>
 </dialog>
 <script>{{script}}</script>

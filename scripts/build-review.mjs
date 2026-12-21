@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 
 const page = await readFile("review/index.html", "utf8");
 const style = await readFile("review/review.css", "utf8");
@@ -19,4 +19,5 @@ const html = page.replaceAll("{{logo}}", "data:image/svg+xml;base64," + logo)
   .replace("{{script}}", () => script);
 
 await mkdir("dist/review", { recursive: true });
+await copyFile("review/forma-review.png", "dist/review/forma-review.png");
 await writeFile("dist/review/index.html", html);

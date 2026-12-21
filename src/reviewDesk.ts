@@ -3,11 +3,12 @@ import {
   type Decision, type ReviewRecord
 } from "./extractionReview.js";
 import { parseStructuredDataJson } from "./parseStructuredData.js";
+import { replayModelTest } from "./modelReplay.js";
 
 const samples = [
   {
     id: "Nordhavn Studio",
-    text: "We’re launching a consulting studio in Denmark. Our starting budget is 48 000 EUR. We’ll start with a team of three.",
+    text: "We’re opening a consulting studio in Denmark. Our budget is 48 000 EUR.",
     output: { industry: "Consulting", country: "Denmark", budget: 48000, currency: "USD" }
   },
   {
@@ -48,6 +49,7 @@ const output = get<HTMLTextAreaElement>("output");
 const batch = get<HTMLTextAreaElement>("batch");
 const file = get<HTMLInputElement>("file");
 const submit = get<HTMLButtonElement>("submit");
+const picker = get<HTMLSelectElement>("record-picker");
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);
 let records: ReviewRecord[] = [];
 let selected: ReviewRecord;
@@ -89,9 +91,15 @@ function renderQueue() {
 
   const queue = get("queue");
   queue.replaceChildren();
-  for (const row of records.filter(matches)) {
+  const visible = records.filter(matches);
+  picker.replaceChildren();
+  picker.onchange = () => select(visible[picker.selectedIndex]!);
+  for (const row of visible) {
     const button = element("button", "");
     const { id } = row.current;
+    const option = element("option", id + " · " + labels[row.decision]);
+    option.selected = row === selected;
+    picker.append(option);
     const initials = id.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toUpperCase();
     const icon = element("span", initials, "monogram");
     icon.setAttribute("aria-hidden", "true");
@@ -108,19 +116,21 @@ function renderQueue() {
     queue.append(button);
   }
   const current = queue.querySelector<HTMLElement>("[aria-current=true]")!;
-  if (queue.scrollWidth > queue.clientWidth) queue.scrollLeft = current.offsetLeft - queue.offsetLeft;
   if (queue.scrollHeight > queue.clientHeight) queue.scrollTop = current.offsetTop - queue.offsetTop - queue.clientHeight / 2;
 }
 
-function describe({ result, decision }: ReviewRecord): [string, string] {
+function describe({ current, result, decision }: ReviewRecord): [string, string] {
   const proof = result.budgetEvidence;
   if (!result.ok) {
     if (!proof) return ["Check the input", result.errors.map(e => e.path + ": " + e.message).join(" · ")];
     switch (proof.status) {
-      case "currency_mismatch":
-        return ["Currency mismatch", "The output differs from the highlighted currency code in the source."];
+      case "currency_mismatch": {
+        const parsed = parseStructuredDataJson(current.output);
+        const expected = proof.evidence.find(item => item.currency)?.currency;
+        return ["Currency mismatch", "The source says " + expected + ". The output says " + (parsed.ok ? parsed.data.currency : "unknown") + "."];
+      }
       case "mismatch":
-        return ["Amount mismatch", "The amount in the output differs from the highlighted amount."];
+        return ["Amount mismatch", "The source says " + format.format(proof.evidence[0]!.amount) + ". The output says " + format.format(proof.claimedBudget) + "."];
       case "missing":
         return ["Budget missing", "A missing budget cannot support a number, even zero. Ask for an explicit amount."];
       default:
@@ -149,6 +159,7 @@ function renderOutput() {
   get("fields").replaceChildren();
   if (!parsed.ok) return;
   const { result } = selected;
+  const original = parseStructuredDataJson(selected.original.output);
   for (const field of ["industry", "country", "budget", "currency"] as const) {
     const problem = result.ok ? field === "industry" && result.normalization?.reviewRequired
       || field === "currency" && !result.budgetEvidence?.evidence.some(item => item.currency)
@@ -157,6 +168,10 @@ function renderOutput() {
     const cell = element("div", "", problem ? "problem" : "");
     cell.append(element("dt", field[0]!.toUpperCase() + field.slice(1)),
       element("dd", typeof value === "number" ? format.format(value) : value));
+    if (original.ok && original.data[field] !== value) {
+      const prior = original.data[field];
+      cell.querySelector("dd")!.prepend(element("del", typeof prior === "number" ? format.format(prior) : prior));
+    }
     get("fields").append(cell);
   }
 }
@@ -218,8 +233,9 @@ async function loadQueue(json: string, samplesOnly = false) {
 
 function openPanel(panel: string, title: string) {
   get("dialog-title").textContent = title;
-  for (const id of ["editor", "info", "trace", "confirm"]) get(id).hidden = id !== panel;
+  for (const id of ["editor", "info", "trace", "confirm", "experiment"]) get(id).hidden = id !== panel;
   modal.showModal();
+  modal.scrollTop = 0;
 }
 
 function openEditor(mode: typeof editing) {
@@ -294,8 +310,54 @@ get("restore").onclick = async () => { await loadQueue(pretty(samples), true); m
 get("show-json").onclick = () => { showJson = !showJson; renderOutput(); };
 get("undo").onclick = async () => replace(selected, await checkRecord(selected.original));
 get("inspect").onclick = () => {
+  const { initial, result, current, original } = selected;
+  const changes = get("changes");
+  changes.replaceChildren();
+  if (current.text !== original.text) changes.append(element("h3", "Original source"), element("p", original.text));
+  if (current.output !== original.output || current.text !== original.text) {
+    changes.append(element("h3", "Original budget check"), element("p", initial.budgetEvidence?.status.replaceAll("_", " ") ?? "No budget check"));
+  }
+  const evidence = result.budgetEvidence;
+  changes.append(element("h3", "Current budget check"), element("p", evidence?.status.replaceAll("_", " ") ?? "No budget check"));
+  for (const match of evidence?.evidence ?? []) {
+    const end = match.currencyEnd ?? match.end;
+    changes.append(element("p", "Source [" + match.start + ", " + end + ") · “" + current.text.slice(match.start, end) + "”"));
+  }
+  if (result.ok && result.normalization?.status === "normalized") {
+    changes.append(element("h3", "Industry mapping"), element("p", result.normalization.rawIndustry + " mapped to " + result.data.industry));
+  }
   get("audit").textContent = pretty(selected);
+  get("trace").querySelector("details")!.open = false;
   openPanel("trace", "Check details");
+};
+get("replay").onclick = async () => {
+  const report = await replayModelTest();
+  const scores = get("scores");
+  scores.replaceChildren();
+  for (const [label, count] of [
+    ["Schema alone", report.schema],
+    ["Add budget evidence", report.evidence],
+    ["Add industry mapping", report.mapped]
+  ] as const) {
+    const row = element("div", label);
+    row.append(element("strong", count + " / " + report.total));
+    scores.append(row);
+  }
+  const cases = get("cases");
+  cases.replaceChildren();
+  for (const row of report.results) {
+    const item = element("details", "");
+    const status = row.result.budgetEvidence?.status.replaceAll("_", " ") ?? "unchecked";
+    const heading = row.id.replaceAll("-", " ");
+    item.append(element("summary", heading[0]!.toUpperCase() + heading.slice(1) + " · " + status));
+    const stage = !row.normalizedMatched ? "Did not match" : row.schemaMatched ? "Matched at the schema step"
+      : row.evidenceMatched ? "Matched after the budget check" : "Matched after industry mapping";
+    item.append(element("p", row.text), element("h3", "Recorded output"), element("pre", row.output ?? ""),
+      element("p", stage + ". " + (row.expected.ok ? "Expected a valid record." : "Expected rejection.")));
+    if (row.expected.ok) item.append(element("pre", pretty(row.expected.data)));
+    cases.append(item);
+  }
+  openPanel("experiment", "Model test · Recorded outputs");
 };
 get("export").onclick = () => {
   const url = URL.createObjectURL(new Blob([pretty(exportAudit(records))], { type: "application/json" }));
