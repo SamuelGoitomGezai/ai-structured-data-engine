@@ -347,13 +347,15 @@ Två förtydliganden av systeminstruktionen provades därefter mot samma oförä
 
 ### Kontrollera budgetens stöd i källtexten
 
-Efter Zod och före branschnormalisering kör motorn `budget-evidence-v2`. Kontrollen är obligatorisk för `OllamaExtractor`, även vid direkt biblioteksanvändning. Mock och inspelade svar behåller standardbeteendet; aktivera samma kontroll där med `--verify-budget` eller `EngineOptions.verifyBudgetEvidence: true`. `--json-file` har ingen källtext och avvisar flaggan.
+Efter Zod och före branschnormalisering kör motorn `budget-evidence-v3`. Kontrollen är obligatorisk för `OllamaExtractor`, även vid direkt biblioteksanvändning. Aktivera samma kontroll för mock och inspelade svar med `--verify-budget` eller `EngineOptions.verifyBudgetEvidence: true`. `--json-file` har ingen källtext och avvisar flaggan.
 
 En lyckad kontroll ger `budgetEvidence.status: supported` samt numeriska textutdrag med `text`, `amount`, `start` och `end`. Positionerna är JavaScripts UTF-16-index i den ursprungliga inmatningstexten före trimning, med exklusivt slut. Hela det exakta modellsvar som kontrollerades bevaras i `rawOutput`. Saknad budget, olika budgetbelopp, annat belopp än modellens eller otolkbara format ger `invalid_output` med fel på `budget`. Underkända svar har inga godkända `data` och räknas inte som färdiga granskningsposter, men behåller `rawOutput` och kontrollens bedömning för felsökning.
 
 Reglerna känner igen begränsade svenska och engelska formuleringar, exempelvis `budget: 50000`, `budgeten är 0 DKK`, `budget på 50 000 kr`, `0 EUR i budget` och `I can invest 80000 DKK`. Heltal, mellanslagsgrupper med tre siffror och decimaler med en eller två siffror efter punkt/komma stöds. Efter beloppet krävs en stödd valutabeteckning, meningsgräns eller den stödda formen `i/in budget`; fria fortsättningar kan avvisas. `1,000` och `1.000` avvisas som tvetydiga talformat. Bland annat negativa belopp, exponenter, procent, intervall, multiplikatorer och för stora heltal avvisas. Budget skriven med bokstäver, exempelvis `noll kronor`, stöds ännu inte.
 
-Detta är en konservativ syntaxkontroll som kan avvisa giltiga formuleringar. Den bevisar inte hela meningens betydelse: historik, villkor, korrigeringar och komplicerade negationer kan fortfarande misstolkas. Den verifierar inte att valuta, bransch eller land är korrekt, och är inget fullständigt skydd mot promptinjektion. Textutdraget visar vad regeln matchade, inte att samtliga fakta är verifierade.
+Version 3 stoppar även fall som `100 till 500 EUR i budget` och `Budget: 500 EUR, or 750 EUR`. En igenkänd trebokstavskod direkt efter beloppet sparas i utdragets `currency`. Om modellen anger USD för `Budget: 500 EUR` blir statusen `currency_mismatch` med fel på `currency`. Två budgetar med samma belopp och olika koder ger `ambiguous`.
+
+Regeln kan avvisa giltiga formuleringar och missa exempelvis historik, villkor, korrigeringar och komplicerade negationer. Den kontrollerar ingen valutaförteckning. Vid `kr` eller en separat angiven valuta förblir valutakoden okontrollerad. Bransch och land behöver fortfarande granskas.
 
 Jämför samma inspelade modellsvar med och utan kontrollen, helt utan en modelltjänst:
 

@@ -1,0 +1,34 @@
+[
+  {
+    "text": "Jag vill starta ett bageri i Sverige. Budgeten är 72 500 SEK.",
+    "output": "{\"industry\":\"bakery\",\"country\":\"Sweden\",\"budget\":72500,\"currency\":\"SEK\"}"
+  },
+  {
+    "text": "I will open a Bookstore in Ireland with 3 employees. My budget is 48000 EUR.",
+    "output": "{\"industry\":\"Bookstore\",\"country\":\"Ireland\",\"budget\":48000,\"currency\":\"EUR\"}"
+  },
+  {
+    "text": "Industry: Consulting. Country: Sweden. Budget: 8500 USD.",
+    "output": "{\"industry\":\"Consulting\", \"country\":\"Sweden\", \"budget\":8500, \"currency\":\"USD\"}"
+  },
+  {
+    "text": "I am starting a Software business in Canada. My budget is 0 CAD.",
+    "output": "{\"industry\":\"Software\", \"country\":\"Canada\", \"budget\":0, \"currency\":\"CAD\"}"
+  },
+  {
+    "text": "Vi vill starta ett kafé i Finland. Vi har 100 till 500 EUR i budget.",
+    "output": "{\"industry\":\"restaurant\",\"country\":\"Finland\",\"budget\":500,\"currency\":\"EUR\"}"
+  },
+  {
+    "text": "Industry: Bakery. Country: Germany. Budget: 500 EUR. Budget: 500 USD.",
+    "output": "{\"industry\":\"Bakery\",\"country\":\"Germany\",\"budget\":500,\"currency\":\"EUR\"}"
+  },
+  {
+    "text": "My industry is Fashion. Country: Denmark. I have 0 employees. My budget in DKK is unknown.",
+    "output": "{\"industry\":\"Fashion\", \"country\":\"Denmark\", \"budget\":0, \"currency\":\"DKK\"}"
+  },
+  {
+    "text": "I am opening a Cafe in France. Budget: 500 EUR, or 750 EUR.",
+    "output": "{\"industry\":\"Cafe\", \"country\":\"France\", \"budget\":750, \"currency\":\"EUR\"}"
+  }
+]

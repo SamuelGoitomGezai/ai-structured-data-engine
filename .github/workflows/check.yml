@@ -22,3 +22,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run check
+      - name: Exercise the standalone review in Chrome
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: npm run test:browser
