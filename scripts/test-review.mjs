@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_BIN,
+  headless: true
+});
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  const requests = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("request", request => requests.push(request.url()));
+  const url = new URL("../dist/review/index.html", import.meta.url).href;
+  await page.goto(url);
+  const click = selector => page.locator(selector).click();
+  const text = selector => page.locator(selector).innerText();
+
+  assert.equal(await text("#decision"), "Blocked");
+  assert.equal(await text("mark"), "48 000 EUR");
+  assert.equal(await text("#fix"), "Use EUR");
+  await click("#fix");
+  assert.equal(await text("#decision"), "Passed");
+  const download = page.waitForEvent("download");
+  await click("#export");
+  const audit = JSON.parse(await readFile(await (await download).path(), "utf8"));
+  assert.equal(audit.records[0].initial.budgetEvidence.status, "currency_mismatch");
+  assert.equal(audit.records[0].result.data.currency, "EUR");
+  assert.equal(audit.passed.length, 3);
+  await click("#undo");
+  assert.equal(await text("#decision"), "Blocked");
+
+  await click("#import");
+  await page.fill("#batch", "broken");
+  await click("#submit");
+  assert.match(await text("#error"), /Invalid JSON/);
+  assert.equal(await page.locator("#queue button").count(), 6);
+  await click("#template");
+  await click("#submit");
+  assert.equal(await page.locator("#queue button").count(), 2);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await click("#edit");
+  await page.fill("#source", "Budget: 100 to 500 EUR.");
+  await click("#submit");
+  assert.equal(await text("#reason"), "No single supported budget");
+  assert.equal(await page.locator("#fix").isVisible(), false);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(requests, [url]);
+  assert.deepEqual(errors, []);
+  console.log("Offline review, evidence, correction, export, undo, import and mobile layout passed.");
+} finally {
+  await browser.close();
+}

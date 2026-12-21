@@ -1,0 +1,308 @@
+import {
+  checkRecord, correction, exportAudit, MAX_IMPORT_BYTES, MAX_RECORDS, parseBatch,
+  type Decision, type ReviewRecord
+} from "./extractionReview.js";
+import { parseStructuredDataJson } from "./parseStructuredData.js";
+
+const samples = [
+  {
+    id: "Nordhavn Studio",
+    text: "We’re launching a consulting studio in Denmark. Our starting budget is 48 000 EUR. We’ll start with a team of three.",
+    output: { industry: "Consulting", country: "Denmark", budget: 48000, currency: "USD" }
+  },
+  {
+    id: "Ember Coffee",
+    text: "We’re opening a cafe in Ireland. Budget: 32 500 EUR.",
+    output: { industry: "Cafe", country: "Ireland", budget: 32500, currency: "EUR" }
+  },
+  {
+    id: "Lilac Books",
+    text: "Jag vill öppna en bokhandel i Danmark. Valutan är DKK, men budgeten är inte bestämd.",
+    output: { industry: "Bookstore", country: "Denmark", budget: 0, currency: "DKK" }
+  },
+  {
+    id: "Fjord Systems",
+    text: "Our industry is Software. We are based in Norway. Budget: 200 000 NOK.",
+    output: { industry: "Software", country: "Norway", budget: 20000, currency: "NOK" }
+  },
+  {
+    id: "Alba Atelier",
+    text: "A ceramic studio in France. Available budget: 15 000 EUR.",
+    output: { industry: "Ceramics", country: "France", budget: 15000, currency: "EUR" }
+  },
+  {
+    id: "Linden Bakery",
+    text: "Jag vill öppna ett bageri i Sverige. Budgeten är 75 000 SEK.",
+    output: { industry: "Bakery", country: "Sweden", budget: 75000, currency: "SEK" }
+  }
+];
+
+const labels: Record<Decision, string> = { passed: "Passed", blocked: "Blocked", review: "Review" };
+const format = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 17 });
+const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const modal = get<HTMLDialogElement>("modal");
+const form = get<HTMLFormElement>("editor");
+const nameField = get<HTMLInputElement>("record-id");
+const source = get<HTMLTextAreaElement>("source");
+const output = get<HTMLTextAreaElement>("output");
+const batch = get<HTMLTextAreaElement>("batch");
+const file = get<HTMLInputElement>("file");
+const submit = get<HTMLButtonElement>("submit");
+const pretty = (value: unknown) => JSON.stringify(value, null, 2);
+let records: ReviewRecord[] = [];
+let selected: ReviewRecord;
+let filter: "all" | "flagged" | "passed" = "all";
+let editing: "add" | "edit" | "import";
+let sampleQueue = true;
+let showJson = false;
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, content: string, className = "") {
+  const node = document.createElement(tag);
+  node.textContent = content;
+  node.className = className;
+  return node;
+}
+
+function matches(record: ReviewRecord) {
+  if (filter === "all") return true;
+  return filter === "passed" ? record.decision === "passed" : record.decision !== "passed";
+}
+
+function renderQueue() {
+  const passed = records.filter(row => row.decision === "passed").length;
+  const counts = { all: records.length, flagged: records.length - passed, passed };
+  get("queue-title").textContent = sampleQueue ? "Sample records" : "Records";
+  get<HTMLButtonElement>("add").disabled = records.length >= MAX_RECORDS;
+  get("filters").replaceChildren();
+  for (const key of ["all", "flagged", "passed"] as const) {
+    const label = { all: "All", flagged: "Flagged", passed: "Passed" }[key];
+    const button = element("button", label + " " + counts[key]);
+    button.setAttribute("aria-pressed", String(filter === key));
+    button.disabled = !counts[key];
+    button.onclick = () => {
+      filter = key;
+      select(records.find(matches)!);
+      get("filters").querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus();
+    };
+    get("filters").append(button);
+  }
+
+  const queue = get("queue");
+  queue.replaceChildren();
+  for (const row of records.filter(matches)) {
+    const button = element("button", "");
+    const { id } = row.current;
+    const initials = id.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toUpperCase();
+    const icon = element("span", initials, "monogram");
+    icon.setAttribute("aria-hidden", "true");
+    const entry = element("span", "", "entry");
+    const parsed = row.result.ok ? row.result : parseStructuredDataJson(row.current.output);
+    const amount = parsed.ok ? format.format(parsed.data.budget) + " " + parsed.data.currency : "Invalid output";
+    entry.append(element("span", id), element("small", amount));
+    button.append(icon, entry, element("span", labels[row.decision], "pill " + row.decision));
+    button.setAttribute("aria-current", String(row === selected));
+    button.onclick = () => {
+      select(row);
+      queue.querySelector<HTMLButtonElement>("[aria-current=true]")?.focus({ preventScroll: true });
+    };
+    queue.append(button);
+  }
+  const current = queue.querySelector<HTMLElement>("[aria-current=true]")!;
+  if (queue.scrollWidth > queue.clientWidth) queue.scrollLeft = current.offsetLeft - queue.offsetLeft;
+  if (queue.scrollHeight > queue.clientHeight) queue.scrollTop = current.offsetTop - queue.offsetTop - queue.clientHeight / 2;
+}
+
+function describe({ result, decision }: ReviewRecord): [string, string] {
+  const proof = result.budgetEvidence;
+  if (!result.ok) {
+    if (!proof) return ["Check the input", result.errors.map(e => e.path + ": " + e.message).join(" · ")];
+    switch (proof.status) {
+      case "currency_mismatch":
+        return ["Currency mismatch", "The output differs from the highlighted currency code in the source."];
+      case "mismatch":
+        return ["Amount mismatch", "The amount in the output differs from the highlighted amount."];
+      case "missing":
+        return ["Budget missing", "A missing budget cannot support a number, even zero. Ask for an explicit amount."];
+      default:
+        return ["No single supported budget", "Check for competing amounts, different currencies, ranges or unsupported wording."];
+    }
+  }
+  if (decision === "review") {
+    const reasons = [];
+    if (result.normalization?.reviewRequired) reasons.push("The industry label is outside the known categories.");
+    if (!proof?.evidence.some(item => item.currency)) reasons.push("There is no recognized three-letter currency code next to the amount.");
+    return ["Manual review needed", reasons.join(" ")];
+  }
+  return ["Budget and currency match", "The fields meet the schema. Confirm the industry and country before use."];
+}
+
+function renderOutput() {
+  const parsed = parseStructuredDataJson(selected.current.output);
+  const asJson = showJson || !parsed.ok;
+  const toggle = get("show-json");
+  toggle.hidden = !parsed.ok;
+  toggle.textContent = asJson ? "View fields" : "View JSON";
+  toggle.setAttribute("aria-expanded", String(asJson));
+  get("json").hidden = !asJson;
+  get("fields").hidden = asJson;
+  get("json").textContent = selected.current.output;
+  get("fields").replaceChildren();
+  if (!parsed.ok) return;
+  const { result } = selected;
+  for (const field of ["industry", "country", "budget", "currency"] as const) {
+    const problem = result.ok ? field === "industry" && result.normalization?.reviewRequired
+      || field === "currency" && !result.budgetEvidence?.evidence.some(item => item.currency)
+      : result.errors.some(error => error.path === field);
+    const value = parsed.data[field];
+    const cell = element("div", "", problem ? "problem" : "");
+    cell.append(element("dt", field[0]!.toUpperCase() + field.slice(1)),
+      element("dd", typeof value === "number" ? format.format(value) : value));
+    get("fields").append(cell);
+  }
+}
+
+function select(row: ReviewRecord) {
+  selected = row;
+  if (!matches(row)) filter = "all";
+  renderQueue();
+  const { current, result, decision, original } = row;
+  get("name").textContent = current.id;
+  get("decision").textContent = labels[decision];
+  get("decision").className = "pill " + decision;
+  get("fields").className = decision;
+  get("finding").className = decision;
+  get("symbol").textContent = decision === "passed" ? "✓" : "!";
+  const quote = get("quote");
+  quote.replaceChildren();
+  let cursor = 0;
+  for (const item of result.budgetEvidence?.evidence ?? []) {
+    const end = item.currencyEnd ?? item.end;
+    quote.append(current.text.slice(cursor, item.start), element("mark", current.text.slice(item.start, end)));
+    cursor = end;
+  }
+  quote.append(current.text.slice(cursor) || (!current.text.trim() ? "No source text" : ""));
+  quote.scrollTop = 0;
+  const edited = original.output !== current.output;
+  get("output-title").textContent = edited ? "Revised output" : "Model output";
+  get("undo").hidden = !edited && original.text === current.text;
+  showJson = false;
+  renderOutput();
+  const [reason, detail] = describe(row);
+  get("reason").textContent = reason;
+  get("detail").textContent = detail;
+  const change = correction(result);
+  const fix = get("fix");
+  fix.hidden = !change;
+  if (change) {
+    fix.textContent = "Use " + ("currency" in change ? change.currency : format.format(change.budget));
+    fix.onclick = async () => {
+      const output = pretty({ ...JSON.parse(current.output), ...change });
+      replace(row, await checkRecord({ ...current, output }, row));
+    };
+  }
+}
+
+function replace(previous: ReviewRecord, next: ReviewRecord) {
+  records[records.indexOf(previous)] = next;
+  select(next);
+}
+
+async function loadQueue(json: string, samplesOnly = false) {
+  const inputs = parseBatch(json);
+  const next = await Promise.all(inputs.map(input => checkRecord(input)));
+  records = next;
+  filter = "all";
+  sampleQueue = samplesOnly;
+  select(records[0]!);
+}
+
+function openPanel(panel: string, title: string) {
+  get("dialog-title").textContent = title;
+  for (const id of ["editor", "info", "trace", "confirm"]) get(id).hidden = id !== panel;
+  modal.showModal();
+}
+
+function openEditor(mode: typeof editing) {
+  editing = mode;
+  const multiple = mode === "import";
+  const row = mode === "edit" ? selected.current : undefined;
+  form.reset();
+  get("error").textContent = "";
+  get("single").hidden = multiple;
+  get("multiple").hidden = !multiple;
+  nameField.disabled = multiple || !!row;
+  source.disabled = output.disabled = multiple;
+  batch.disabled = !multiple;
+  batch.required = multiple;
+  nameField.value = row?.id ?? "";
+  source.value = row?.text ?? "";
+  output.value = row?.output ?? pretty(samples[0]!.output);
+  submit.textContent = multiple ? "Import and check" : "Run checks";
+  openPanel("editor", { add: "New record", edit: "Edit record", import: "Import JSON" }[mode]);
+  if (multiple) batch.focus();
+  else if (row) source.focus();
+  else nameField.focus();
+}
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  const error = get("error");
+  error.textContent = "";
+  try {
+    if (editing === "import") {
+      await loadQueue(batch.value);
+    } else {
+      const input = { id: nameField.value.trim(), text: source.value, output: output.value };
+      if (!input.id) throw new Error("Enter a record name.");
+      if (editing === "edit") {
+        replace(selected, await checkRecord(input, selected));
+      } else {
+        if (records.some(row => row.current.id === input.id)) throw new Error("Use a unique record name.");
+        const row = await checkRecord(input);
+        records = [row, ...records];
+        sampleQueue = false;
+        select(row);
+      }
+    }
+    modal.close();
+  } catch (cause) {
+    error.textContent = cause instanceof Error ? cause.message : "Could not check this input.";
+  }
+};
+file.onchange = async () => {
+  const chosen = file.files?.[0];
+  if (!chosen) return;
+  get("error").textContent = "";
+  batch.value = "";
+  if (chosen.size > MAX_IMPORT_BYTES) {
+    get("error").textContent = "Use a file under 2 MB.";
+    return;
+  }
+  try {
+    const content = await chosen.text();
+    if (file.files?.[0] === chosen) batch.value = content;
+  } catch { get("error").textContent = "Could not read this file."; }
+};
+get("template").onclick = () => { file.value = ""; batch.value = pretty(samples.slice(0, 2)); };
+get("close").onclick = () => modal.close();
+get("add").onclick = () => openEditor("add");
+get("edit").onclick = () => openEditor("edit");
+get("import").onclick = () => openEditor("import");
+get("help").onclick = () => openPanel("info", "How it works");
+get("reset").onclick = () => openPanel("confirm", "Reset queue");
+get("restore").onclick = async () => { await loadQueue(pretty(samples), true); modal.close(); };
+get("show-json").onclick = () => { showJson = !showJson; renderOutput(); };
+get("undo").onclick = async () => replace(selected, await checkRecord(selected.original));
+get("inspect").onclick = () => {
+  get("audit").textContent = pretty(selected);
+  openPanel("trace", "Check details");
+};
+get("export").onclick = () => {
+  const url = URL.createObjectURL(new Blob([pretty(exportAudit(records))], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.download = "forma-audit.json";
+  link.href = url;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+void loadQueue(pretty(samples), true);

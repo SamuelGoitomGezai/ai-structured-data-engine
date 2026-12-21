@@ -88,6 +88,13 @@ describe("numeric budget evidence", () => {
     expect(checkBudgetEvidence("Budget: 500 EUR. Budget: 500 USD.", 500).status).toBe("ambiguous");
   });
 
+  it("preserves the exact source span even when the display code is uppercased", () => {
+    const text = "📚 Budget: 2 500,50 eur.";
+    const [quote] = checkBudgetEvidence(text, 2500.5, "EUR").evidence;
+    expect(quote?.currency).toBe("EUR");
+    expect(text.slice(quote?.start, quote?.currencyEnd)).toBe("2 500,50 eur");
+  });
+
   it.each([
     ["1e0 EUR in budget.", 0], ["1e3 EUR in budget.", 3],
     ["0x10 EUR in budget.", 10], ["item0 EUR in budget.", 0],

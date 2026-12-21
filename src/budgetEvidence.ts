@@ -4,7 +4,7 @@ export type BudgetEvidence = {
   version: typeof budgetEvidenceVersion;
   status: "supported" | "missing" | "unsupported" | "ambiguous" | "mismatch" | "currency_mismatch";
   claimedBudget: number;
-  evidence: { text: string; start: number; end: number; amount: number; currency?: string }[];
+  evidence: { text: string; start: number; end: number; amount: number; currency?: string; currencyEnd?: number }[];
 };
 
 // Deliberately bounded Swedish/English syntax, not general language understanding.
@@ -73,7 +73,8 @@ export function checkBudgetEvidence(text: string, claimedBudget: number, claimed
     // "kr" alone cannot distinguish Swedish, Danish or Norwegian kroner.
     const code = unit?.[1]?.length === 3 ? unit[1].toUpperCase() : undefined;
     if (code) currencies.add(code);
-    evidence.push({ text: text.slice(start, end), start, end, amount, ...(code ? { currency: code } : {}) });
+    const currencyEvidence = code && unit ? { currency: code, currencyEnd: end + unit[0].length } : {};
+    evidence.push({ text: text.slice(start, end), start, end, amount, ...currencyEvidence });
     for (const [part, offset] of [
       [leading?.[0] ?? "", leading ? start - leading[0].length : start],
       [trailing?.[0] ?? "", end + (unit?.[0].length ?? 0)]

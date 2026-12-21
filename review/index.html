@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Test AI extractions against the original text. Spot unsupported budgets, check currency codes and export the review.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>Forma — Review AI extractions</title>
+  <link rel="icon" href="{{logo}}">
+  <style>{{style}}</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><img src="{{logo}}" alt="" width="34" height="34">Forma</div>
+  <button id="help" class="text"><span class="icon">?</span> How it works</button>
+  <button id="export" class="dark">Export audit</button>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div><h1>Review AI extractions</h1>
+    <p>Check budgets against the original text before they reach your CRM.</p></div>
+    <div class="actions"><button id="import">Import JSON</button><button id="add" class="lime"><b aria-hidden="true">+</b> New record</button></div>
+  </div>
+  <div class="workspace">
+    <aside>
+      <div class="line"><h2 id="queue-title">Sample records</h2><button class="text" id="reset">Reset</button></div>
+      <div id="filters" role="group" aria-label="Filter by review status"></div>
+      <div id="queue" aria-labelledby="queue-title"></div>
+    </aside>
+    <section class="sheet" aria-labelledby="name">
+      <div class="line sheet-title"><h2 id="name"></h2><span class="pill" id="decision"></span></div>
+      <div class="body">
+        <div class="line"><h3>Source text</h3><button class="text" id="edit">Edit record</button></div>
+        <blockquote id="quote"></blockquote>
+        <div class="line"><h3 id="output-title">Model output</h3><button class="text" id="show-json" aria-expanded="false" aria-controls="json">View JSON</button></div>
+        <dl id="fields"></dl><pre hidden id="json" tabindex="0"></pre>
+        <div id="finding" role="status">
+          <span class="icon" id="symbol" aria-hidden="true"></span>
+          <div><h3 id="reason"></h3><p id="detail"></p></div>
+          <button id="fix" class="dark"></button>
+        </div>
+        <div class="line tools">
+          <button class="text" id="inspect">Check details</button>
+          <button class="text" id="undo">Restore original</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <footer><span>Built by Samuel Goitom Gezai</span><span>Runs locally in your browser · No uploads to a server</span></footer>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title">
+  <div class="line"><h2 id="dialog-title"></h2><button id="close" aria-label="Close" class="text">×</button></div>
+  <form id="editor">
+    <section id="single">
+      <label>Record name<input id="record-id" maxlength="100" required></label>
+      <label>Source text<textarea id="source" rows="4" maxlength="10000" required></textarea></label>
+      <label>Model output (JSON)<textarea id="output" rows="7" maxlength="100000" spellcheck="false" required></textarea></label>
+    </section>
+    <section id="multiple" hidden>
+      <p>Import up to 100 records (2 MB). Each needs a unique id, source text and model output. This replaces your current queue.</p>
+      <label>Choose a JSON file<input type="file" id="file" accept=".json,application/json"></label>
+      <label>Or paste the array<textarea id="batch" rows="10" maxlength="2000000" spellcheck="false"></textarea></label>
+      <button type="button" class="text" id="template">Load a sample array</button>
+    </section>
+    <p id="error" role="alert"></p>
+    <button class="dark" id="submit" type="submit">Run checks</button>
+  </form>
+  <section id="info" hidden>
+    <h3>Try a currency error</h3>
+    <p>Choose Nordhavn Studio. The source says EUR but the sample output says USD. Apply the suggested change and open Check details to compare the two decisions.</p>
+    <h3>Use your own data</h3>
+    <p>Paste English or Swedish source text and a model’s JSON output into New record, or import a batch. The examples are synthetic. This demo checks supplied output without calling a model.</p>
+    <h3>What passes?</h3>
+    <p>Forma checks the four fields, a supported budget amount, a matching currency code next to it and a known industry label. It flags unknown labels and missing codes for review. Check country and industry facts yourself.</p>
+    <p>For clear evidence, use wording like “Budget: 500 EUR”. A range, conflicting amounts or an unsupported zero can block a record. Some phrasings fall outside the rules.</p>
+    <h3>What leaves the browser?</h3>
+    <p>Export audit downloads the source, original and current outputs, decisions, and a list of passing records. Reloading clears your edits. You control who receives the file.</p>
+  </section>
+  <section id="trace" hidden><p>Original and current decisions, with evidence offsets in the source text.</p><pre id="audit" tabindex="0"></pre></section>
+  <section id="confirm" hidden><p>Replace this queue and all edits with the sample records?</p><button class="dark" id="restore">Restore samples</button></section>
+</dialog>
+<script>{{script}}</script>
+</body>
+</html>

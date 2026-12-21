@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc && node scripts/copy-web.mjs",
+    "build": "tsc && node scripts/copy-web.mjs && node scripts/build-review.mjs",
+    "build:review": "node scripts/build-review.mjs",
     "app": "node --import tsx src/workbenchMain.ts",
     "app:built": "node dist/src/workbenchMain.js",
     "start": "node --import tsx src/index.ts",
@@ -13,6 +14,7 @@
     "local:extract": "node --import tsx src/index.ts --provider ollama --model qwen2.5:1.5b",
     "local:evaluate": "node --import tsx src/evaluate.ts --provider ollama --model qwen2.5:1.5b --cases examples/local-model-cases.json",
     "test": "vitest run",
+    "test:browser": "node scripts/test-review.mjs",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test && npm run build",
     "typecheck": "tsc --noEmit"
@@ -22,6 +24,8 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.30",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.62.1",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vitest": "^5.1.2"
