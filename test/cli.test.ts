@@ -403,7 +403,7 @@ describe("CLI integration", () => {
         provider: { kind: "ollama", requestedModel: "fixture:latest", responseSetSha256: null,
           generationSettings: ollamaGenerationSettings, systemPromptSha256: fingerprintText(ollamaSystemPrompt),
           outputSchemaSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
-        configuration: { timeoutMs: 60000, verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v3" }
+        configuration: { timeoutMs: 60000, verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v4" }
       }
     });
   });
@@ -415,7 +415,7 @@ describe("CLI integration", () => {
     const after = cli([...args, "--verify-budget"], undefined, "src/evaluate.ts");
     expect(after.status).toBe(0);
     expect(JSON.parse(after.stdout)).toMatchObject({ passed: 2, failed: 0,
-      run: { configuration: { verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v3" } }
+      run: { configuration: { verifyBudgetEvidence: true, budgetEvidenceVersion: "budget-evidence-v4" } }
     });
   });
 

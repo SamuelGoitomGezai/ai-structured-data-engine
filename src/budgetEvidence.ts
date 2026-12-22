@@ -1,4 +1,4 @@
-export const budgetEvidenceVersion = "budget-evidence-v3";
+export const budgetEvidenceVersion = "budget-evidence-v4";
 
 export type BudgetEvidence = {
   version: typeof budgetEvidenceVersion;
@@ -17,6 +17,11 @@ const pairedAmountBefore = /\d(?:\s*(?:[a-z]{3}|kr))?\s*,?\s+(?:and|och)\s*$/i;
 const alternativeAfter = /^\s*,?\s*(?:to|or|till|eller|and|och)\s*[$£€+\-\u2212\d]/i;
 const negated = /\b(?:not|no|never|cannot|inte|ingen|inget|ej|utan)\b|\b(?:don't|doesn't|can't)\b/i;
 const uncertain = /\b(?:unknown|undecided|unconfirmed|unspecified|okänd|obestämd)\b|\b(?:not\s+(?:decided|set|specified|confirmed)|inte\s+(?:bestämd|angiven|fastställd))\b/i;
+
+// The CRM field represents a current, committed total. Route qualified
+// amounts to a reviewer instead of inferring a conversion or approval.
+const qualified = /(?:^|[^\p{L}])(?:if|unless|pending|conditional|previous(?:ly)?|former|old|historical|last year['’]?s?|draft|possible|proposed|estimate[ds]?|approximate(?:ly)?|preliminary|monthly|weekly|daily|annual|yearly|om|förra|tidigare|gammal|föreslagen|preliminär[at]?|uppskattad|ungefärlig|månatlig|årlig)(?!\p{L})/iu;
+const withdrawn = /(?:^|[^\p{L}])(?:cancel(?:led|ed)|revoked|withdrawn|rejected|expired|superseded|pending|unapproved|annullerad|indragen|avslagen|inaktuell|preliminär)(?!\p{L})/iu;
 
 function parseAmount(literal: string): number | undefined {
   // A single comma/dot followed by three digits is locale-ambiguous: 1,000 / 1.000.
@@ -66,7 +71,9 @@ export function checkBudgetEvidence(text: string, claimedBudget: number, claimed
       || alternativeAfter.test(tail.slice(trailing?.[0].length ?? 0))
       || /^\s*(?:[+\-\u2212\u2013\u2014/%\d]|(?:million|millioner|miljon|miljoner|thousand|tusen|k|m)\b)/i.test(tail);
     const amount = parseAmount(literal);
-    if (amount === undefined || invalidStart || rangeEndpoint || negated.test(priorClause) || uncertain.test(followingClause) || invalidTail) {
+    if (amount === undefined || invalidStart || rangeEndpoint || negated.test(priorClause)
+      || qualified.test(priorClause) || withdrawn.test(followingClause)
+      || uncertain.test(followingClause) || invalidTail) {
       unsupported = true;
       continue;
     }

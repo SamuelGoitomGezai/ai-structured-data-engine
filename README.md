@@ -8,6 +8,12 @@ Review AI-extracted business data before it reaches a CRM. Forma compares a prop
 
 **Local prototype · TypeScript · Node.js · Zod · Vitest**
 
+## Test your own budget
+
+**Try a budget** checks a note and two proposed fields as you type. Compare an exact total with an estimate, a previous budget or a conflicting figure. The CRM field represents a current committed total. Recurring budgets and uncertain wording need separate review. The rules cover limited English and Swedish phrasing and can still miss context across sentences.
+
+**Run 640 checks** generates 32 variations of each of 20 patterns. Download the seed, expected labels, actual decisions and elapsed time. At seed 721 the previous rules admitted 192 of 448 invalid claims. The revised rules admitted zero and kept all 192 valid claims on those same patterns. This is regression coverage on synthetic templates used for development, not an independent accuracy estimate. Run `npm test -- test/budgetLab.test.ts` to reproduce the current check.
+
 ## Try the review queue
 
 Select **Model test** to compare the same eight saved Qwen outputs at three stages. Three match the expected outcomes after schema validation alone. Checking the budget evidence catches four unsupported claims. Mapping `bakery` to `Bakery` resolves the remaining label difference. Expand a case to see its source, recorded output and expected result. Four cases expect rejection. The demo replays saved model output locally and keeps imported data in the browser.

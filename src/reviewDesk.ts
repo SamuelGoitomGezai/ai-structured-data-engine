@@ -1,3 +1,4 @@
+import { checkClaim, measure } from "./budgetLab.js";
 import {
   checkRecord, correction, exportAudit, MAX_IMPORT_BYTES, MAX_RECORDS, parseBatch,
   type Decision, type ReviewRecord
@@ -233,7 +234,7 @@ async function loadQueue(json: string, samplesOnly = false) {
 
 function openPanel(panel: string, title: string) {
   get("dialog-title").textContent = title;
-  for (const id of ["editor", "info", "trace", "confirm", "experiment"]) get(id).hidden = id !== panel;
+  for (const id of ["editor", "info", "trace", "confirm", "experiment", "sandbox"]) get(id).hidden = id !== panel;
   modal.showModal();
   modal.scrollTop = 0;
 }
@@ -368,3 +369,70 @@ get("export").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 void loadQueue(pretty(samples), true);
+
+const note = get<HTMLTextAreaElement>("note");
+const amount = get<HTMLInputElement>("amount");
+const code = get<HTMLInputElement>("code");
+
+function previewBudget() {
+  const verdict = get("verdict");
+  verdict.className = "";
+  const currency = code.value.trim().toUpperCase();
+  const raw = amount.value.trim();
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(raw) || !/^[A-Z]{3}$/.test(currency) || !note.value.trim()) {
+    verdict.textContent = "Enter a note, an amount without thousands separators and a three-letter currency code.";
+    return;
+  }
+  const { accepted, proof } = checkClaim(note.value, Number(raw.replace(",", ".")), currency);
+  const observed = proof.evidence.map(e => note.value.slice(e.start, e.currencyEnd ?? e.end));
+  const reason = {
+    supported: accepted ? "Amount and code match." : "No explicit three-letter currency beside the amount.",
+    ambiguous: "The source gives conflicting amounts or currencies.",
+    missing: "No explicit amount found. Try “Budget: 500 EUR”.",
+    unsupported: "Qualified or unclear amount. Check whether this is a current, exact total.",
+    mismatch: "The amount differs from the note.",
+    currency_mismatch: "The currency differs from the note."
+  }[proof.status];
+  verdict.className = accepted ? "success" : "";
+  verdict.replaceChildren(element("strong", accepted ? "Supported" : "Needs review"), element("div", reason));
+  if (observed.length) verdict.append(element("small", "Source · " + observed.join(" / ")));
+}
+
+get("lab").onclick = () => { previewBudget(); openPanel("sandbox", "Try a budget"); };
+for (const field of [note, amount, code]) field.oninput = previewBudget;
+for (const [id, text] of Object.entries({
+  exact: "Budget: 48 000 EUR.", outdated: "Previous budget: 48 000 EUR.",
+  mixed: "Budget: 48 000 EUR. Budget: 50 000 EUR."
+})) {
+  get(id).onclick = () => {
+    note.value = text;
+    amount.value = "48000";
+    code.value = "EUR";
+    previewBudget();
+  };
+}
+
+get("stress").onclick = () => {
+  const report = measure(crypto.getRandomValues(new Uint32Array(1))[0]!);
+  get("metrics").textContent = report.falseAccepts + " / " + report.invalid + " false approvals · "
+    + report.falseRejects + " / " + (report.results.length - report.invalid) + " false rejections · "
+    + report.durationMs + " ms";
+  get("breakdown").hidden = false;
+  const families = [...new Set(report.results.map(row => row.family))];
+  get("patterns").replaceChildren(...families.map(family => {
+    const rows = report.results.filter(row => row.family === family);
+    const match = rows.filter(row => row.accepted === row.expected).length;
+    const sample = rows.find(row => row.accepted !== row.expected) ?? rows[0]!;
+    return element("p", family + " · " + match + "/" + rows.length + " matched · “" + sample.source
+      + "” → " + sample.amount + " " + sample.code + (sample.accepted ? " accepted" : " held"));
+  }));
+  const save = get("save-benchmark");
+  save.hidden = false;
+  save.onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([pretty(report)], { type: "application/json" }));
+    link.download = "forma-" + report.seed + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+  };
+};
