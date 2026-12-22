@@ -21,6 +21,15 @@ try {
   assert.equal(await text("#decision"), "Blocked");
   assert.equal(await text("mark"), "48 000 EUR");
   assert.equal(await text("#fix"), "Use EUR");
+  await click("#lab");
+  assert.match(await text("#verdict"), /currency differs/);
+  await click("#exact");
+  assert.match(await text("#verdict"), /Supported/);
+  await click("#outdated");
+  assert.match(await text("#verdict"), /Needs review/);
+  await click("#stress");
+  assert.match(await text("#metrics"), /0 . 448 false approvals/);
+  await click("#close");
   await click("#replay");
   assert.deepEqual(await page.locator("#scores strong").allInnerTexts(), ["3 / 8", "7 / 8", "8 / 8"]);
   await page.locator("#cases summary").nth(6).click();

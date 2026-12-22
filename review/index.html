@@ -30,7 +30,7 @@
   <div class="intro">
     <div><h1>Review AI extractions</h1>
     <p>Catch incorrect amounts and currencies before they reach your CRM.</p></div>
-    <div class="actions"><button id="import">Import JSON</button><button id="add" class="lime"><b aria-hidden="true">+</b> New record</button></div>
+    <div class="actions"><button id="lab" class="dark">Try a budget</button><button id="import">Import JSON</button><button id="add" class="lime"><b aria-hidden="true">+</b> New record</button></div>
   </div>
   <div class="workspace">
     <aside>
@@ -91,6 +91,19 @@
   <section id="trace" hidden>
     <div id="changes"></div>
     <details><summary>Full record and source offsets</summary><pre id="audit" tabindex="0"></pre></details>
+  </section>
+  <section id="sandbox" hidden>
+    <p>Paste your own note and change the proposed CRM values. Only the budget and its currency are checked here.</p>
+    <div class="presets"><button id="exact">Exact</button><button id="outdated">Previous</button><button id="mixed">Conflicting</button></div>
+    <label>Source note<textarea id="note" rows="3" maxlength="10000">Budget: 48 000 EUR.</textarea></label>
+    <div class="pair"><label>Amount<input id="amount" inputmode="decimal" maxlength="20" value="48000"></label>
+      <label>Currency<input id="code" maxlength="3" value="USD"></label></div>
+    <div id="verdict" aria-live="polite"></div>
+    <div class="line"><h3>Stress test</h3><button class="dark" id="stress">Run 640 checks</button></div>
+    <p>20 synthetic patterns × 32 variations. Each run generates fresh values. This measures budget rules, not model accuracy.</p>
+    <div id="metrics" role="status"></div>
+    <details id="breakdown" hidden><summary>Inspect each pattern</summary><div id="patterns"></div></details>
+    <button id="save-benchmark" hidden>Download all results</button>
   </section>
   <section id="experiment" hidden>
     <p>Replay eight responses from a local Qwen 2.5 1.5B run on synthetic business descriptions. Each step uses the same responses and expected results.</p>

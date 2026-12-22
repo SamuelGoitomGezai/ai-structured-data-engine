@@ -183,3 +183,15 @@ del { color: var(--red); margin-right: .55rem; font-weight: 400; }
   .bar { min-height: 3.6rem; }
   blockquote { line-height: 1.5; }
 }
+
+#sandbox .pair { display: grid; grid-template-columns: 2fr 1fr; gap: .75rem; }
+#sandbox .presets { display: flex; flex-wrap: wrap; gap: .4rem; }
+#sandbox button { padding: .55rem .7rem; }
+#verdict { background: #fff1df; border-radius: .65rem; padding: 1rem; margin: 1rem 0; }
+#verdict.success { background: #e5f5d8; }
+#sandbox h3 { margin: 0; }
+#metrics { font-variant-numeric: tabular-nums; font-weight: 600; }
+#patterns p { font-size: .87rem; margin: .6rem 0; }
+#save-benchmark { margin-top: .8rem; }
+@media (max-width: 1100px) { .intro { flex-wrap: wrap; } }
+@media (max-width: 620px) { .actions { gap: .35rem; } .actions button { font-size: .8rem; padding: .65rem .15rem; white-space: nowrap; } }
