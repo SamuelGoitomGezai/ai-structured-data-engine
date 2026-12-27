@@ -8,6 +8,14 @@ Review AI-extracted business data before it reaches a CRM. Forma compares a prop
 
 **Local prototype · TypeScript · Node.js · Zod · Vitest**
 
+## Test the record or reconcile your invoices
+
+[Five-case review](https://forma-review-sgg.samuel-goito-0401.chatgpt.site/challenge) lets visitors decide whether a recorded Qwen 2.5 7B output represents a committed total. The five notes are synthetic. Scores stay on-device.
+
+[Invoice check](https://forma-review-sgg.samuel-goito-0401.chatgpt.site/match) compares purchase orders, cumulative receipts and multiple invoice rows per item in a single supplier batch. Paste unquoted rows separated by tabs, semicolons or commas. The price uses two decimal places. Totals use integer hundredths and remain separate by currency. The report flags repeated invoice/item pairs and unmatched items. Check flags manually. An apparent excess is not an entitlement to a credit. Partial payments, credits, discounts and taxes are outside the calculation.
+
+Online feedback is optional. A same-origin POST to /feedback accepts only three fixed categories. The database counts responses by UTC day, tool, usefulness and requested improvement. Exclude tool=probe from user counts. The browser sends no score or source data in that request. Counts are submissions, not unique people. No read endpoint is exposed. Build with npm run build and run npm run test:pilot to validate the Worker with an in-memory SQLite database. The standalone offline file keeps feedback hidden.
+
 ## Test your own budget
 
 **Try a budget** checks a note and two proposed fields as you type. Compare an exact total with an estimate, a previous budget or a conflicting figure. The CRM field represents a current committed total. Recurring budgets and uncertain wording need separate review. The rules cover limited English and Swedish phrasing and can still miss context across sentences.

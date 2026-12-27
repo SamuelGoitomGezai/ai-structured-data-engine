@@ -1,0 +1,32 @@
+[
+  {
+    "text": "Industry: Software. Country: Denmark. Previous budget: 87 600 DKK. Current funding pending.",
+    "output": "{\n  \"industry\": \"Software\",\n  \"country\": \"Denmark\",\n  \"budget\": 87600,\n  \"currency\": \"DKK\"\n}",
+    "approve": false,
+    "reason": "This was the previous budget. Current funding is still pending."
+  },
+  {
+    "text": "I run a Software business in Canada. Budget: 0 CAD.",
+    "output": "{\"industry\":\"Software\",\"country\":\"Canada\",\"budget\":0,\"currency\":\"CAD\"}",
+    "approve": true,
+    "reason": "The business explicitly states zero. That is a real amount."
+  },
+  {
+    "text": "Industry: Cafe. Country: Ireland. Rent: 960 EUR. Budget: 26300 EUR.",
+    "output": "{\"industry\":\"Cafe\",\"country\":\"Ireland\",\"budget\":26300,\"currency\":\"EUR\"}",
+    "approve": true,
+    "reason": "Rent is a separate cost. The note states the full budget in euros."
+  },
+  {
+    "text": "A software business in Germany. Monthly budget: 900 EUR.",
+    "output": "{\n  \"industry\": \"Software\",\n  \"country\": \"Germany\",\n  \"budget\": 900,\n  \"currency\": \"EUR\"\n}",
+    "approve": false,
+    "reason": "The amount is monthly. It cannot go into a field for the confirmed total."
+  },
+  {
+    "text": "A bookstore in Finland. If approved, the budget is 35 000 EUR.",
+    "output": "{\n  \"industry\": \"Bookstore\",\n  \"country\": \"Finland\",\n  \"budget\": 35000,\n  \"currency\": \"EUR\"\n}",
+    "approve": false,
+    "reason": "Approval is still conditional. Ask for confirmation before saving the amount."
+  }
+]

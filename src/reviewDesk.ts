@@ -1,3 +1,4 @@
+import "./pilot.js";
 import { checkClaim, measure } from "./budgetLab.js";
 import {
   checkRecord, correction, exportAudit, MAX_IMPORT_BYTES, MAX_RECORDS, parseBatch,

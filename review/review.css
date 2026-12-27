@@ -195,3 +195,59 @@ del { color: var(--red); margin-right: .55rem; font-weight: 400; }
 #save-benchmark { margin-top: .8rem; }
 @media (max-width: 1100px) { .intro { flex-wrap: wrap; } }
 @media (max-width: 620px) { .actions { gap: .35rem; } .actions button { font-size: .8rem; padding: .65rem .15rem; white-space: nowrap; } }
+
+#views { display:flex; gap:.3rem; padding:.25rem; background:#eff4ef; border-radius:.85rem }
+#views a { color:#3e574b; display:block; font-size:.9rem; padding:.45rem .8rem; border-radius:.62rem; text-decoration:none; font-weight:590; text-align:center }
+#views a[aria-current] { background:white; color:#153e2d; box-shadow:0 2px 5px #18382f19 }
+body:not([data-view=review]) .bar > button { display:none }
+.pilot-heading { margin:2.6rem 0 1.5rem; max-width:54rem }
+.pilot-heading p { margin-top:.8rem; max-width:48rem; font-size:1.08rem }
+#challenge { max-width:47rem; margin:auto }
+#round,#matching .sheet,#feedback { padding:clamp(1rem,2.5vw,2rem) }
+#round .line { color:var(--muted); font-size:.92rem }
+.eyeline { font-weight:660; color:var(--green) }
+.track { display:flex; gap:.36rem; margin:1rem 0 1.5rem }
+.track span { height:6px; flex:1; border-radius:6px; background:#e7ede7 }
+.track .filled { background:#519664 }
+#round blockquote { background:none; padding:0; font-size:clamp(1.25rem,2vw,1.6rem); color:var(--green); letter-spacing:-.025em; line-height:1.4; margin:0 0 1.4rem }
+.claim { display:flex; flex-wrap:wrap; gap:.55rem; padding:1.25rem; align-items:center; justify-content:space-between; background:var(--green); color:white; border-radius:.85rem }
+.claim p { color:#dfefdc }
+.claim strong, .big { font-size:clamp(1.5rem,4vw,2.1rem); font-weight:620; letter-spacing:-.045em; font-variant-numeric:tabular-nums }
+.choices { display:flex; flex-wrap:wrap; gap:.8rem; margin-top:1.25rem }
+.choices button { flex:1; min-height:3rem; font-size:1rem }
+.explain,.choices details { width:100% }
+.explain p { margin-top:.35rem }
+#round>button { margin:.8rem .45rem 0 0 }
+#round pre { white-space:pre-wrap; overflow-wrap:anywhere }
+#matching { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; align-items:start }
+#matching label span { display:block; font-size:.9rem; font-weight:400; color:var(--muted); margin:.3rem 0 }
+#matching textarea { font: .94rem/1.65 ui-monospace,monospace; resize:vertical; background:#f7faf7; white-space:pre; overflow:auto; width:100%; max-width:100% }
+#matching .line { margin:1rem 0 }
+#matching summary { overflow-wrap:anywhere; font-size:.96rem }
+#matching p, #round details p { margin:.45rem 0; overflow-wrap:anywhere }
+#findings button { margin-top:1rem }
+.caption { font-size:.9rem; margin-top:.85rem }
+#feedback { margin:1.5rem auto; max-width:47rem; background:#e9f1e9; box-shadow:none }
+#feedback p { font-size:.94rem; margin-top:.4rem }
+#feedback fieldset { margin:1rem 0; border:none; padding:0 }
+#feedback legend { font-weight:630 }
+#feedback fieldset label { display:inline-flex; align-items:center; margin:.4rem .8rem 0 0; gap:.45rem; font-size:1rem; font-weight:500 }
+#feedback input { width:1.1rem; height:1.1rem; margin:0; accent-color:var(--green) }
+#feedback select { display:block; width:100%; padding:.75rem; margin:.5rem 0 1rem; background:white; font:inherit; border:1px solid #bacac2; color:var(--green); border-radius:.6rem }
+#feedback-status { display:inline-block; margin:.5rem }
+@media(max-width:980px){
+  .bar { flex-wrap:wrap; gap:.65rem; padding:.55rem 0 }
+  #views { order:5; width:100%; gap:.1rem }
+  #views a { flex:1 0 auto; padding:.38rem .25rem; font-size:.86rem }
+  #matching { grid-template-columns:1fr }
+  .pilot-heading { margin:1.4rem 0 1rem }
+  .pilot-heading p { font-size:1rem }
+  #round .line { font-size:.8rem }
+}
+@media(max-width:420px){
+  .intro { margin:.6rem 0; gap:.45rem }
+  .intro p { display:none }
+  #views a { font-size:.8rem }
+  #feedback { padding:1rem }
+  .choices button { padding:.6rem .3rem; font-size:.92rem }
+}
