@@ -70,6 +70,24 @@ try {
   assert.equal(await text("#reason"), "No single supported budget");
   assert.equal(await page.locator("#fix").isVisible(), false);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await click('a[href="#challenge"]');
+  for (const decision of ["Hold for review","Approve","Approve","Hold for review","Hold for review"]) {
+    await page.getByRole("button", {name:decision, exact:true}).click();
+    await click(".choices button");
+  }
+  assert.match(await text("#round"), /5 of 5 decisions matched/);
+  await click('a[href="#match"]');
+  assert.match(await text("#findings"), /360.00 EUR/);
+  await click("#offset");
+  assert.match(await text("#findings"), /60.00 EUR – 140.00 EUR/);
+  assert.match(await text("#findings"), /Discount masks/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.fill("#bills-text", "bad input");
+  assert.equal(await page.locator("#findings button").count(), 0);
+  await click("#compare");
+  assert.match(await text("#findings"), /Invoice row 1/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await page.locator("#feedback").isVisible(), false);
   assert.deepEqual(requests, [url]);
   assert.deepEqual(errors, []);
   console.log("Offline review, evidence, correction, export, undo, import and mobile layout passed.");

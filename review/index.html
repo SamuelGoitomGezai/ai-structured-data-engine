@@ -14,7 +14,7 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Forma flags a 48,000 EUR budget that was recorded as 48,000 USD.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>Forma — Review AI extractions</title>
   <link rel="icon" href="{{logo}}">
   <style>{{style}}</style>
@@ -22,11 +22,48 @@
 <body>
 <header><div class="wrap bar">
   <div class="brand"><img src="{{logo}}" alt="" width="34" height="34">Forma</div>
+  <nav id="views" aria-label="Forma tools">
+    <a href="#review">AI review</a><a href="#challenge">5-case challenge</a><a href="#match">Invoice check</a>
+  </nav>
   <button id="replay" class="text">Model test</button>
   <button id="help" class="text" aria-label="How it works"><span class="icon" aria-hidden="true">?</span><span class="help-label">How it works</span></button>
   <button id="export" class="dark">Export audit</button>
 </div></header>
 <main class="wrap">
+  <section id="challenge" hidden>
+    <div class="pilot-heading">
+      <h1>Would you approve it?</h1>
+      <p>Five recorded Qwen 2.5 7B outputs. Only approve a current, confirmed total budget. Hold estimates, recurring costs and outdated amounts.</p>
+    </div>
+    <div id="round" class="sheet" aria-live="polite"></div>
+    <p class="caption">Synthetic business notes · Only the budget and currency count · No new model calls</p>
+  </section>
+  <section id="match" hidden>
+    <div class="pilot-heading">
+      <h1>Were we billed for goods we never received?</h1>
+      <p>Compare purchase orders, deliveries and invoice lines before payment. Try the example or paste rows from a spreadsheet. Everything you enter stays in this tab.</p>
+    </div>
+    <div id="matching">
+      <div class="sheet">
+        <h2>Source rows</h2>
+        <label>Orders and receipts
+          <span>Order ID, item, ordered, received, unit price, currency</span>
+          <textarea id="orders-text" rows="4" spellcheck="false" maxlength="80000"></textarea>
+        </label>
+        <label>Invoices
+          <span>Invoice ID, order ID, item, quantity, unit price, currency</span>
+          <textarea id="bills-text" rows="5" spellcheck="false" maxlength="80000"></textarea>
+        </label>
+        <div class="line"><button id="compare" class="dark">Check invoices</button><button id="example" class="text">Load example</button><button id="offset" class="text">Try hidden overcharges</button></div>
+        <details><summary>Format and limits</summary>
+          <p>Use up to 500 rows per box. Separate columns with tabs, commas or semicolons. No headers or quotes. IDs are case-sensitive. Use whole quantities, net unit prices with a decimal point and currencies with two decimal places. Use a single supplier and one order row per order and item. Combine deliveries before pasting.</p>
+          <p>Use the same billing period for all inputs. Exclude taxes, credits, discounts and freight. This check flags discrepancies for human review.</p>
+        </details>
+      </div>
+      <div class="sheet" id="findings" aria-live="polite"></div>
+    </div>
+  </section>
+  <div id="review-view">
   <div class="intro">
     <div><h1>Review AI extractions</h1>
     <p>Catch incorrect amounts and currencies before they reach your CRM.</p></div>
@@ -58,7 +95,30 @@
       </div>
     </section>
   </div>
-  <footer><span>Built by Samuel Goitom Gezai</span><span>Runs locally in your browser · No uploads to a server</span></footer>
+  </div>
+  <form id="feedback" class="sheet" hidden>
+    <h2>Help me improve Forma</h2>
+    <p>Only your two choices and the name of this tool are sent. No notes, documents, scores or contact details.</p>
+    <fieldset><legend>Would this help in your work?</legend>
+      <label><input type="radio" required name="value" value="yes">Yes</label>
+      <label><input type="radio" name="value" value="maybe">Maybe</label>
+      <label><input type="radio" name="value" value="no">No</label>
+    </fieldset>
+    <label>What should I improve first?
+      <select required name="priority">
+        <option value="">Choose one</option>
+        <option value="accuracy">Accuracy of decisions</option>
+        <option value="clarity">Explanation of flags</option>
+        <option value="import">Adding my own data</option>
+        <option value="export">Export and integrations</option>
+        <option value="language">Language and formats</option>
+        <option value="other">Something else</option>
+      </select>
+    </label>
+    <button class="dark">Send feedback</button>
+    <span id="feedback-status" role="status"></span>
+  </form>
+  <footer><span>Built by Samuel Goitom Gezai</span><span>Documents stay in this tab · Feedback is optional</span></footer>
 </main>
 <dialog id="modal" aria-labelledby="dialog-title">
   <div class="line"><h2 id="dialog-title"></h2><button id="close" aria-label="Close" class="text">×</button></div>
