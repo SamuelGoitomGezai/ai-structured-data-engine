@@ -78,6 +78,10 @@ try {
   assert.match(await text("#round"), /5 of 5 decisions matched/);
   await click('a[href="#match"]');
   assert.match(await text("#findings"), /360.00 EUR/);
+  await click("#offset");
+  assert.match(await text("#findings"), /60.00 EUR – 140.00 EUR/);
+  assert.match(await text("#findings"), /Discount masks/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.fill("#bills-text", "bad input");
   assert.equal(await page.locator("#findings button").count(), 0);
   await click("#compare");

@@ -34,6 +34,26 @@ function cents(v:string) {
 
 const key = (row:{order:string;item:string})=>JSON.stringify([row.order,row.item]);
 
+// Receipts identify an item but not a specific bill. A supported unit can
+// cover at most its actual charge or the negotiated price, whichever is less.
+// Exchange argument: taking a unit with a higher cap first never decreases
+// support. Reverse that order for the opposite endpoint. Never expand units.
+function exposure(lines: InvoiceLine[], order: OrderLine, billed: number) {
+  const sorted = [...lines].sort((a,b)=>a.price-b.price);
+  function uncovered(items: InvoiceLine[]) {
+    let remaining = Math.min(order.received,order.ordered);
+    let amount = billed;
+    for (const line of items) {
+      const matched = Math.min(remaining,line.quantity);
+      amount -= matched * Math.min(line.price,order.price);
+      remaining -= matched;
+    }
+    return amount;
+  }
+  const max = uncovered(sorted);
+  return {min: uncovered(sorted.reverse()),max};
+}
+
 export function reconcile(ordersText:string, billsText:string) {
   const orders = rows<OrderLine>(ordersText,"Order",v=>({
     order:v[0]!, item:v[1]!, ordered:count(v[2]!), received:count(v[3]!,true), price:cents(v[4]!), currency:v[5]!
@@ -52,6 +72,7 @@ export function reconcile(ordersText:string, billsText:string) {
   }
   const ids = new Set([...byKey.keys(),...grouped.keys()]);
   const totals = new Map<string,number>();
+  const ranges = new Map<string,{min:number;max:number}>();
   const results = [...ids].map(id=>{
     const order=byKey.get(id);
     const lines=grouped.get(id) ?? [];
@@ -70,14 +91,20 @@ export function reconcile(ordersText:string, billsText:string) {
     }
     // Compare against the contracted price for the smaller of billed, ordered and delivered quantities.
     // Do not offset one item's excess with a credit on another item.
+    let range:ReturnType<typeof exposure>|null=null;
     let excess:number|null=null;
     if (order && lines.length && lines.every(l=>l.currency===order.currency)) {
       const billed = lines.reduce((n,l)=>n+l.quantity*l.price,0);
       const supported = Math.min(quantity,order.received,order.ordered)*order.price;
       excess=Math.max(0,billed-supported);
+      range=exposure(lines,order,billed);
+      const current=ranges.get(order.currency)??{min:0,max:0};
+      ranges.set(order.currency,{min:current.min+range.min,max:current.max+range.max});
+      if (excess<range.min) flags.push("Discount masks a higher charge");
+      if (range.min!==range.max) flags.push("Confirm receipt allocation");
       totals.set(order.currency,(totals.get(order.currency)??0)+excess);
     }
-    return {order:pair.order,item:pair.item,contract:order??null,lines,quantity,flags,excess};
+    return {order:pair.order,item:pair.item,contract:order??null,lines,quantity,flags,excess,range};
   });
-  return {unit:"hundredths",totals:Object.fromEntries(totals),results};
+  return {unit:"hundredths",ranges:Object.fromEntries(ranges),totals:Object.fromEntries(totals),results};
 }

@@ -111,9 +111,9 @@ The original observation, subsequent experiments and the limits of the check are
 npm run check
 ```
 
-This runs TypeScript checks, the automated tests and the build. Tests use simulated model responses and local test servers; they do not require Ollama or paid API calls. The same command runs in GitHub Actions on pushes to `main` and pull requests.
+This runs TypeScript checks, the automated tests and the build. Tests use simulated model responses and local test servers; they do not require Ollama or paid API calls. Use the local checks on each PR. The equivalent hosted workflow is manual because private Actions runs are billing-blocked.
 
-With `CHROME_BIN` set to a Chrome executable, run `npm run test:browser` after building to check the offline workflow including audit download, undo, import and mobile layout. GitHub Actions runs this step separately.
+With `CHROME_BIN` set to a Chrome executable, run `npm run test:browser` after building to check the offline workflow including audit download, undo, import and mobile layout. Include this step when reporting local verification.
 
 ### Evaluation with local Qwen
 
@@ -153,3 +153,9 @@ This is a personal learning project in progress towards more reliable applicatio
 The budget check recognises a limited set of numeric expressions. It can reject valid wording. It checks currency codes immediately after a budget amount. It cannot infer a currency from “kr”, validate a code against a registry, or establish that the country, industry or full meaning of the text is correct. The small evaluation datasets cover specific regressions.
 
 The extraction app binds to the computer’s loopback address. The standalone queue checks supplied output entirely in the browser.
+
+## When a discount hides a price increase
+
+Open /match and select **Try hidden overcharges**. Three units cost 140, 40 and 20 EUR. The order allows 100 per unit and only two were delivered. Net excess is zero. If unused discounts cannot offset another charge, between 60 and 140 EUR needs review depending on the two receipts.
+
+The export retains net excess and includes ranges in hundredths by item and currency. Match the smaller of billed, ordered and received quantities. Each matched unit covers the lower of invoice and contract price. Matching the highest capped prices first maximizes support, matching the lowest first minimizes it. Swapping two such units changes support by exactly their capped price difference. Sorting takes O(n log n) time without expanding quantities. Missing orders and mismatched currencies need manual review and never contribute to either total. This flags questions to resolve, it does not authorize payment.

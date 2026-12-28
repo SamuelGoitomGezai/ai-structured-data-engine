@@ -73,6 +73,12 @@ function compare() {
     const amounts=Object.entries(report.totals).map(([code,value])=>money(value,code));
     results.append(make("p","Net excess by order line","eyeline"),make("h2",amounts.join(" · ")||"No comparable totals","big"),
       make("p",flagged.length+" of "+report.results.length+" order lines flagged. Missing orders and currency mismatches are excluded from totals."));
+    const describe=(r:{min:number;max:number},code:string)=>r.min===r.max ? money(r.min,code) : money(r.min,code)+" – "+money(r.max,code);
+    if(Object.keys(report.ranges).length){
+      results.append(make("p","Review without offsetting discounts","eyeline"),
+        make("h2",Object.entries(report.ranges).map(([code,r])=>describe(r,code)).join(" · ")),
+        make("p","Each delivered unit covers at most its invoice price or the agreed price, whichever is lower. A range means the result depends on which invoice the receipts support. Check delivery records before acting.","caption"));
+    }
     for (const row of report.results) {
       const detail=make("details","");
       const order=row.contract;
@@ -81,6 +87,7 @@ function compare() {
         make("p","Contract price per unit · "+money(order.price,order.currency)));
       for(const bill of row.lines) detail.append(make("p",bill.invoice+" · "+bill.quantity+" × "+money(bill.price,bill.currency)));
       detail.append(make("strong",order && row.excess!==null ? "Excess · "+money(row.excess,order.currency):"Check manually"));
+      if (order && row.range) detail.append(make("p","Without discounts offsetting other charges · "+describe(row.range,order.currency)));
       detail.open=report.results.length<=5 && !!row.flags.length;
       results.append(detail);
     }
@@ -98,6 +105,12 @@ function compare() {
 }
 function example() { orders.value=sampleOrders; bills.value=sampleBills; compare(); }
 get("example").onclick=example;
+get("offset").onclick=()=>{
+  orders.value="PO-17,SEAT,3,2,100,EUR";
+  bills.value="B1,PO-17,SEAT,1,140,EUR\nB2,PO-17,SEAT,1,40,EUR\nB3,PO-17,SEAT,1,20,EUR";
+  compare();
+  results.scrollIntoView({block:"nearest"});
+};
 get("compare").onclick=()=>{
   compare();
   if (matchMedia("(max-width:980px)").matches) results.scrollIntoView({block:"start"});
